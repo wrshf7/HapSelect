@@ -590,7 +590,7 @@ plot_ld_decay = function(
 
 
 ###### GA Progress Plot ######
-GA_progress_plot <- function(
+plot_ga_progress <- function(
     parent_selection_object,
     max_color = "#A01FF0",
     mean_color = "#A01FF0",
