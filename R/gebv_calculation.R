@@ -27,6 +27,7 @@ compute_local_GEBV = function(geno, marker_effects, haploblocks_df, marker_pecov
     marker_effects = marker_effects,
     haploblocks_df = haploblocks_df,
     marker_pecov = marker_pecov,
+    type = "local_gebv",
     set_missing_NA = set_missing_NA,
     mean_adjust = mean_adjust,
     parallel = parallel,
@@ -61,6 +62,7 @@ compute_haplotype_effects = function(geno, marker_effects, haploblocks_df, marke
     marker_effects = marker_effects,
     haploblocks_df = haploblocks_df,
     marker_pecov = marker_pecov,
+    type = "haplotype",
     set_missing_NA = set_missing_NA,
     mean_adjust = mean_adjust,
     parallel = parallel,
@@ -70,7 +72,13 @@ compute_haplotype_effects = function(geno, marker_effects, haploblocks_df, marke
 
 # Internal computation engine. See compute_local_GEBV() or compute_haplotype_effects() for
 # full parameter documentation.
-.compute_local_block_effects = function(geno, marker_effects, haploblocks_df, marker_pecov, set_missing_NA = TRUE, mean_adjust = TRUE, parallel = FALSE, chunk_size = 100){
+# type - "local_gebv" or "haplotype"; sets the class of the returned haploblock_effects object
+.compute_local_block_effects = function(geno, marker_effects, haploblocks_df, marker_pecov, type, set_missing_NA = TRUE, mean_adjust = TRUE, parallel = FALSE, chunk_size = 100){
+
+  # Check the result type up front, rather than after the blocks have been computed
+  if(missing(type) || !is.character(type) || length(type) != 1 || !type %in% names(.haploblock_effects_types)){
+    stop("'type' must be one of: ", paste(names(.haploblock_effects_types), collapse = ", "), ".")
+  }
 
   # If users submit a custom haploblocks_df file, ensure it was properly formatted
   check_haploblocks_df(haploblocks_df)
@@ -222,11 +230,14 @@ compute_haplotype_effects = function(geno, marker_effects, haploblocks_df, marke
   row.names(haplotype_effect_mat) = row.names(haploblocks_ind_haplotypes)
   colnames(haplotype_effect_mat) = colnames(haploblocks_ind_haplotypes)
 
-  # Construct and return the results
-  results = list(haploblocks_df, haploblocks_ind_haplotypes, haplotype_effect_mat, haplotype_effects)
-  names(results) = c("Haploblocks", "Haplotype_ID_Matrix", "Haplotype_Effect_Matrix", "Haplotypes")
-
-  return(results)
+  # Construct and return the results as a haploblock_effects object (see R/haploblock_effects.R)
+  create_haploblock_effects(
+    haploblocks   = haploblocks_df,
+    id_matrix     = haploblocks_ind_haplotypes,
+    effect_matrix = haplotype_effect_mat,
+    haplotypes    = haplotype_effects,
+    type          = type
+  )
 }
 
 

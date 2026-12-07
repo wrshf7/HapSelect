@@ -7,6 +7,8 @@
 ############################
 select_top_blocks = function(haploblock_obj, n = NULL, perc_total = NULL, perc_of_total_var = NULL){
 
+  check_haploblock_effects(haploblock_obj)
+
   #check only one value was provided
   if(sum(c(!is.null(n), !is.null(perc_total), !is.null(perc_of_total_var))) != 1 | any(c(is.character(n), is.character(perc_total), is.character(perc_of_total_var)))){
     stop("Please ensure only one of the following is non-null and numerical: number of blocks, percentage of total blocks, or blocks comprising percentage of total block variance is specified.")
@@ -162,20 +164,16 @@ ga_status <- function(obj, maximize = TRUE, run = NA, width = Inf){
   if(length(fits) > 0L) fits[[1]] else candidates[[length(candidates)]]
 }
 
+# Parts select_top_blocks() adds, which the parent selection functions need
+GA_PARTS <- c("Haploblocks_GA", "Haplotype_Effect_Matrix_GA")
+
+# Accessors for those parts. Callers check the object with check_haploblock_effects() first.
 get_effect_matrix <- function(obj) {
-  if (!is.null(obj$Haplotype_Effect_Matrix_GA)) {
-    obj$Haplotype_Effect_Matrix_GA
-  } else {
-    stop("Be sure to use `select_top_blocks()` and use the object output here!")
-  }
+  obj$Haplotype_Effect_Matrix_GA
 }
 
 get_block_matrix <- function(obj) {
-  if (!is.null(obj$Haploblocks_GA)) {
-    obj$Haploblocks_GA
-  } else {
-    stop("Be sure to use `select_top_blocks()` and use the object output here!")
-  }
+  obj$Haploblocks_GA
 }
 
 # Build row metadata for the effect matrix, assuming row names are in the format "individual_chromosome".
@@ -950,6 +948,13 @@ local_gebv_parent_selection <- function(
 ){
   report_step("local_gebv_parent_selection")
 
+  check_haploblock_effects(
+    haploblock_obj,
+    type = "local_gebv",
+    needs = GA_PARTS,
+    needs_from = "select_top_blocks()"
+  )
+
   strategy <- match.arg(strategy)
 
   validate_strategy(
@@ -1034,6 +1039,13 @@ haplotype_parent_selection <- function(
     monitor = TRUE
 ){
   report_step("haplotype_parent_selection")
+
+  check_haploblock_effects(
+    haploblock_obj,
+    type = "haplotype",
+    needs = GA_PARTS,
+    needs_from = "select_top_blocks()"
+  )
 
   strategy <- match.arg(strategy)
 
