@@ -96,13 +96,7 @@ marker_effects_plot = function(marker_effects, chr, pos, colors = c("#A01FF0", "
 #####Haplotype effects plot######
 
 .effects_plot_engine = function(haplo_obj, colors, pos_type, y_label, y_var){
-  if(!is.list(haplo_obj)){
-    stop("'haplo_obj' must be a haploblock object.")
-  }
-
-  if(!all(c("Haploblocks", "Haplotypes") %in% names(haplo_obj))){
-    stop("'haplo_obj' must contain 'Haploblocks' and 'Haplotypes'.")
-  }
+  check_haploblock_effects(haplo_obj)
 
   if(!.check_color(colors, n = 2)){
     stop("'colors' must contain exactly 2 valid R/hex colors.")
@@ -176,9 +170,7 @@ block_variance_manhattan_plot = function(
 ######Funnel Plot Creation######
 
 .funnel_plot_engine = function(haplo_obj, mean_line, scale_colors, x_label, y_label){
-  if(!is.list(haplo_obj)){
-    stop("'haplo_obj' must be a haploblock object.")
-  }
+  check_haploblock_effects(haplo_obj)
 
   if(!is.logical(mean_line) || length(mean_line) != 1){
     stop("'mean_line' must be TRUE or FALSE.")
@@ -667,6 +659,8 @@ plot_haploblocks_variance <- function(
     height = 0.30,
     single_width_bp = NULL
 ) {
+
+  check_haploblock_effects(haploblock_obj)
 
   haploblock_df <- haploblock_obj$Haploblocks
 

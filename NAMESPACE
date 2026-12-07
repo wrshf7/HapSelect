@@ -61,3 +61,5 @@ export(localGEBV_vs_TS_simulation)
 export(block_variance_manhattan_plot)
 export(set_cpu_cores)
 export(cpu_cores)
+
+S3method(print, haploblock_effects)
