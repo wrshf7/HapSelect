@@ -21,40 +21,39 @@ select_top_blocks = function(haploblock_obj, n = NULL, perc_total = NULL, perc_o
     stop("Please ensure percentages are specified between 0 and 1.")
   }
 
+  if(!is.null(n) && (length(n) != 1 || is.na(n) || n < 1 || n != round(n))){
+    stop("n must be a whole number of at least 1: the number of blocks to keep.")
+  }
+
   #order the blocks by variance
   haploblocks_df = haploblock_obj$Haploblocks
   haploblocks_df = haploblocks_df[order(haploblocks_df$Block_Var, decreasing = TRUE), ]
 
-  #select blocks based on which parameter was not null - a set number
+  #how many of the ordered blocks to keep, by whichever parameter was not null
   if(!is.null(n)){
     # Check if n exceeds the number of available blocks
     if(n > nrow(haploblocks_df)) {
       stop("n exceeds the number of available blocks.")
     }
-
-    # subset the top n blocks and corresponding rows in the effect matrix
-    haploblocks_df = haploblocks_df[1:n, ]
-    block_id = haploblocks_df$Block_ID
-    haploblock_obj$Haploblocks_GA = haploblocks_df
-    haploblock_obj$Haplotype_Effect_Matrix_GA = as.data.frame(t(haploblock_obj$Haplotype_Effect_Matrix[block_id, ]))
+    n_keep = n
 
     #at least a certain percentage of blocks (ceiling)
   } else if(!is.null(perc_total)){
-    haploblocks_df = haploblocks_df[1:ceiling(nrow(haploblocks_df) * perc_total), ]
-    block_id = haploblocks_df$Block_ID
-    haploblock_obj$Haploblocks_GA = haploblocks_df
-    haploblock_obj$Haplotype_Effect_Matrix_GA = as.data.frame(t(haploblock_obj$Haplotype_Effect_Matrix[block_id, ]))
+    n_keep = ceiling(nrow(haploblocks_df) * perc_total)
 
     #percentage of blocks explaining at least a certain percentage of variance (ceiling)
-  } else if(!is.null(perc_of_total_var)){
-    cumulative_var = cumsum(haploblocks_df$Block_Var) / sum(haploblocks_df$Block_Var)
-    haploblocks_df = haploblocks_df[1:which(cumulative_var >= perc_of_total_var)[1], ]
-    block_id = haploblocks_df$Block_ID
-    haploblock_obj$Haploblocks_GA = haploblocks_df
-    haploblock_obj$Haplotype_Effect_Matrix_GA = as.data.frame(t(haploblock_obj$Haplotype_Effect_Matrix[block_id, ]))
   } else {
-    stop("Please ensure only one of the selection methods is specified as non-NULL and is an appropriate numeric value.")
+    cumulative_var = cumsum(haploblocks_df$Block_Var) / sum(haploblocks_df$Block_Var)
+    n_keep = which(cumulative_var >= perc_of_total_var)[1]
   }
+
+  # Subset the top blocks and the corresponding rows of the effect matrix, then transpose it so
+  # individuals are rows and blocks columns, as the GA reads it. drop = FALSE keeps a single
+  # block a one-row matrix, which would otherwise become a vector and transpose to one row
+  haploblocks_df = haploblocks_df[seq_len(n_keep), , drop = FALSE]
+  block_id = haploblocks_df$Block_ID
+  haploblock_obj$Haploblocks_GA = haploblocks_df
+  haploblock_obj$Haplotype_Effect_Matrix_GA = as.data.frame(t(haploblock_obj$Haplotype_Effect_Matrix[block_id, , drop = FALSE]))
 
   return(haploblock_obj)
 }
@@ -160,6 +159,18 @@ ga_status <- function(obj, maximize = TRUE, run = NA, width = Inf){
   )
   fits <- candidates[nchar(candidates) <= width]
   if(length(fits) > 0L) fits[[1]] else candidates[[length(candidates)]]
+}
+
+# The GA chooses n_founders distinct individuals, and every strategy scores pairs of them, so it
+# needs at least 2 and no more than there are
+check_n_founders <- function(n_founders, n_individuals) {
+  if(!is.numeric(n_founders) || length(n_founders) != 1 || is.na(n_founders) ||
+     n_founders != round(n_founders) || n_founders < 2 || n_founders > n_individuals){
+    stop(sprintf(
+      "n_founders must be a whole number from 2 to %d, the number of individuals to choose from. %s were asked for, from %d individuals.",
+      n_individuals, paste(format(n_founders), collapse = ", "), n_individuals
+    ), call. = FALSE)
+  }
 }
 
 get_effect_matrix <- function(obj) {
@@ -966,6 +977,8 @@ local_gebv_parent_selection <- function(
     get_effect_matrix(haploblock_obj)
   )
 
+  check_n_founders(n_founders, nrow(effect_matrix))
+
   fitness_fn <- fitness_localGEBV(
     effect_matrix = effect_matrix,
     strategy = strategy,
@@ -1058,6 +1071,8 @@ haplotype_parent_selection <- function(
   n_individuals <- length(
     unique(row_metadata$individual)
   )
+
+  check_n_founders(n_founders, n_individuals)
 
   fitness_fn <- fitness_haplotype(
     effect_matrix = effect_matrix,

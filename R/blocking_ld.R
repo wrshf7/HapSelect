@@ -33,8 +33,29 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
   start  = match.arg(start)
   method = match.arg(method)
 
-  chromosomes = sort(unique(ld$Chrom))
-  ld          = split(ld, ld$Chrom)
+  # Every chromosome the map holds markers on is blocked, not only those the LD table has
+  # pairs for. A chromosome with a single marker has no pairs, nor does one whose pairs all fell
+  # below an r^2 floor; its markers are each put in a block of their own, as a marker missing
+  # from the LD table within a chromosome is, rather than being left out of the blocks altogether.
+  # The map's chromosome is read by column, as chromo_blocking() reads it.
+  ld_chromosomes  = unique(ld$Chrom)
+  map_chromosomes = unique(map[[2]][!is.na(map[[2]])])
+  unpaired        = map_chromosomes[!(as.character(map_chromosomes) %in% as.character(ld_chromosomes))]
+  if (length(unpaired) > 0) {
+    n_unpaired = sum(as.character(map[[2]]) %in% as.character(unpaired))
+    warning(sprintf(
+      paste0("The LD table has no LD pairs on %s %s, so each of %s %d marker%s is put in a block ",
+             "of its own. A chromosome with a single marker has no pairs, nor does one whose pairs ",
+             "all fell below an r^2 floor."),
+      if (length(unpaired) == 1) "chromosome" else "chromosomes",
+      paste(sort(unpaired), collapse = ", "),
+      if (length(unpaired) == 1) "its" else "their",
+      n_unpaired, if (n_unpaired == 1) "" else "s"
+    ), call. = FALSE)
+  }
+
+  chromosomes = sort(unique(c(ld_chromosomes, unpaired)))
+  ld          = lapply(chromosomes, function(chr) ld[as.character(ld$Chrom) == as.character(chr), , drop = FALSE])
 
   if (parallel == TRUE) {
     # The split is by chromosome, so more workers than chromosomes cannot help. The plan in
@@ -49,8 +70,9 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
   hs_with_progress({
     p = progressor(steps = length(chromosomes))
 
-    block_chromosome = function(chromosome) {
-      chr          = unique(chromosome$Chrom)
+    # The chromosome is passed alongside its pairs, since a chromosome with none has no Chrom to
+    # read it from
+    block_chromosome = function(chr, chromosome) {
       signal_chromosome_stage(chr, "blocking")
       chrom_blocks = chromo_blocking(
         chr       = chr,
@@ -73,9 +95,9 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
     # numbers, but loading packages on a worker can, and future warns when it does
     blocks_list = track_chromosome_stages(
       if (parallel == TRUE) {
-        furrr::future_map(ld, block_chromosome, .options = furrr::furrr_options(seed = TRUE))
+        furrr::future_map2(chromosomes, ld, block_chromosome, .options = furrr::furrr_options(seed = TRUE))
       } else {
-        purrr::map(ld, block_chromosome)
+        purrr::map2(chromosomes, ld, block_chromosome)
       },
       chromosomes = chromosomes,
       describe_done = function(chromosome, d) {
@@ -172,10 +194,12 @@ extend_block = function(direction, edge_marker, marker_names, marker_idx,
     if (tol_reset) tolerance_counter = 0
 
     if (length(failed_markers) > 0) {
+      # failed_markers holds the most recent failure first: the order they sit in going left,
+      # and the reverse of it going right
       if (direction == -1) {
         block = c(candidate_marker, failed_markers, block)
       } else {
-        block = c(block, failed_markers, candidate_marker)
+        block = c(block, rev(failed_markers), candidate_marker)
       }
       failed_markers = c()
     } else {
@@ -228,6 +252,10 @@ make_blocks = function(ld_lookup, ld_adj, marker_names, marker_idx,
   if (start == "LD") {
 
     repeat {
+
+      # Nothing left to seed from, including a chromosome whose adjacent pairs all fell below
+      # an r^2 floor, which arrives here with none at all
+      if (nrow(ld_adj) == 0) break
 
       max_ld_idx = which.max(ld_adj$LD)
       max_ld     = ld_adj$LD[max_ld_idx]
@@ -356,6 +384,9 @@ chromo_blocking = function(chr, ld, map, method, tolerance, tol_reset,
 
   ld_chrom = ld[ld$Chrom == chr, ]
   ld_adj   = ld_chrom[ld_chrom$Locus2 == ld_chrom$Locus1 + 1, ]
+  # A pair with no LD value cannot seed a block. It is dropped here, for both implementations:
+  # the C++ maximum would otherwise pick it, as every comparison with NaN is false
+  ld_adj   = ld_adj[!is.na(ld_adj$LD), ]
 
   # The marker list comes from the map, which holds every marker, rather than from
   # the LD table, which holds pairs. A marker whose pairs all fall below the r^2
