@@ -12,6 +12,11 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      # Tests that run PLINK or Beagle fail, rather than skip, if the tool is missing
+      HAPSELECT_REQUIRE_TOOLS: "1"
+      # The run fails if total coverage drops below this
+      COVERAGE_FLOOR: "85"
     steps:
       - uses: actions/checkout@v4
 
@@ -24,40 +29,35 @@ jobs:
           extra-packages: any::rcmdcheck, any::covr, any::xml2
           needs: check
 
-      - name: Generate coverage report
-        run: |
-          # 1. Run package coverage
-          cov <- covr::package_coverage(
-            line_exclusions = list("R/visualizations.R", "R/haploblock_var_test.R", "R/basic_TS_vs_GA_simulation.R")
-          )
-          
-          # 2. Extract total percentage
-          pct <- covr::percent_coverage(cov)
-          
-          # 3. Convert to dataframe and process
-          file_pcts <- as.data.frame(cov)
-          file_pcts <- file_pcts[!grepl("\\.cpp$", file_pcts$filename), ]
+      # PLINK and Beagle versions match inst/scripts/install/install_linux.sh. Java comes with the
+      # runner image. Cached, so a download that disappears upstream does not break every run
+      - name: Cache external tools
+        uses: actions/cache@v4
+        with:
+          path: ~/tools
+          key: tools-${{ runner.os }}-plink-20250819-beagle-27Feb25.75f
 
-          # 4. Calculate percentages per file: fraction of lines executed at least once
-          file_summary <- aggregate(value ~ filename, data = file_pcts, FUN = function(x) mean(x > 0) * 100)
-          names(file_summary)[2] <- "pct"
-          
-          # 5. Build the GitHub Step Summary Markdown
-          lines <- c(
-            "## HapSelect Coverage", 
-            "", 
-            sprintf("**Total: %.1f%%**", pct), 
-            "", 
-            "| File | Coverage |", 
-            "| --- | --- |"
-          )
-          
-          for (i in seq_len(nrow(file_summary))) {
-            lines <- c(lines, sprintf("| %s | %.1f%% |", basename(file_summary$filename[i]), file_summary$pct[i]))
-          }
-          
-          writeLines(lines, Sys.getenv("GITHUB_STEP_SUMMARY"))
-        shell: Rscript {0}
+      - name: Install PLINK and Beagle
+        run: |
+          mkdir -p ~/tools ~/bin
+          cd ~/tools
+          if [ ! -x plink ]; then
+            wget -q https://s3.amazonaws.com/plink1-assets/plink_linux_x86_64_20250819.zip
+            unzip -o plink_linux_x86_64_20250819.zip plink
+            rm plink_linux_x86_64_20250819.zip
+          fi
+          if [ ! -f beagle.27Feb25.75f.jar ]; then
+            wget -q https://faculty.washington.edu/browning/beagle/beagle.27Feb25.75f.jar
+          fi
+          # ~/bin is where HapSelect looks for both, as the install scripts put them there
+          cp plink beagle.27Feb25.75f.jar ~/bin/
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          ~/bin/plink --version
+          java -version
+
+      # Writes the coverage summary to the run page, and fails below COVERAGE_FLOOR
+      - name: Generate coverage report
+        run: Rscript .github/scripts/coverage_report.R
 
       - name: Run R CMD check
         run: rcmdcheck::rcmdcheck(args = "--no-manual", error_on = "error")

@@ -94,13 +94,6 @@ test_that("plink_pairwise_ld_geno errors when geno is not a valid data frame", {
 # Both entry points report the one plink_ld step, so a call shows one step whichever
 # input it starts from, and the genotype path's own preparation falls inside it.
 
-skip_if_no_plink <- function() {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
-}
-
 plink_progress_genotypes <- function() {
   data.frame(
     marker = paste0("m", 1:4),

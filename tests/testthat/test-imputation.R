@@ -208,13 +208,6 @@ test_that("the Beagle wrappers report a rejected input as their own failed step"
 
 # Real Beagle runs ---------------------------------------------------------------
 
-skip_if_no_beagle <- function() {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_beagle(), error = function(e) e), "error"),
-    "Beagle not found"
-  )
-}
-
 # Two chromosomes of 40 markers 0.5 Mb apart, which Beagle's default of 1 cM = 1 Mb and a
 # 4 cM window splits into several windows each. The positions are round, which write_vcf_geno()
 # once wrote as 5e+05 and Beagle could not read.

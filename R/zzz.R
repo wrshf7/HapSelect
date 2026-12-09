@@ -5,6 +5,9 @@
 # attached, by library(HapSelect) or requireNamespace(..., attach = TRUE).
 #
 
+# nocov start
+# .onLoad runs as the namespace loads, before covr begins recording, so its lines never register
+# as run. register_handler() is tested directly in test-progress.R.
 .onLoad <- function(libname, pkgname) {
   # Only runs if progressr's own environment variable is NOT set, as the consumer has already decided
   if (!nzchar(Sys.getenv("R_PROGRESSR_ENABLE", unset = ""))) {
@@ -18,6 +21,7 @@
   # Return nothing by convention
   invisible()
 }
+# nocov end
  
 .onAttach <- function(libname, pkgname) {
   # Skip the banner in parallel workers. Each worker attaches HapSelect when it runs package

@@ -1,8 +1,5 @@
 test_that("PLINK and HapSelect LD implementations output match reasonably closely", {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
+  skip_if_no_plink()
 
   genotypes <- data.frame(
     marker = paste0("m", 1:8),
@@ -64,10 +61,7 @@ ld_by_pair <- function(ld) {
 
 
 test_that("R, C++ and PLINK agree on r-squared", {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
+  skip_if_no_plink()
 
   geno <- plink_agreement_fixture()
 
@@ -89,10 +83,7 @@ test_that("R, C++ and PLINK agree on r-squared", {
 
 
 test_that("a window matches PLINK's --ld-window, which counts the index marker", {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
+  skip_if_no_plink()
 
   geno <- plink_agreement_fixture()
   window <- 4
@@ -112,10 +103,7 @@ test_that("a window matches PLINK's --ld-window, which counts the index marker",
 
 
 test_that("an r-squared floor matches PLINK's --ld-window-r2", {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
+  skip_if_no_plink()
 
   geno <- plink_agreement_fixture()
   floor <- 0.3
