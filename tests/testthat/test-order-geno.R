@@ -175,3 +175,10 @@ test_that("a map whose chromosomes were never numbered is refused", {
 
   expect_error(order_geno(geno, raw), "order_map")
 })
+
+test_that("order_geno needs a map of at least SNP, chromosome and position", {
+  geno <- geno_fixture()
+
+  expect_error(order_geno(geno, map = geno[, 1:2]), "map must be a data frame with at least 3 columns")
+  expect_error(order_geno(geno, map = as.matrix(geno[, 1:3])), "map must be a data frame with at least 3 columns")
+})

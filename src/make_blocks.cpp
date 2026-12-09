@@ -40,9 +40,7 @@ std::vector<std::vector<std::string>> make_blocks(
 
     while(true) {
 
-      // Nothing left to seed from. Checked before taking the maximum, which an empty vector
-      // does not have: a chromosome whose adjacent pairs all fell below an r^2 floor arrives
-      // here with none at all
+      // No seed pairs left (or none to begin with)
       if(ld_adj.empty()) break;
 
       auto   max_it    = std::max_element(ld_adj.begin(), ld_adj.end(), [](const LDPair& a, const LDPair& b) { return a.LD < b.LD; });

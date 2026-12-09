@@ -16,7 +16,7 @@ jobs:
       # Tests that run PLINK or Beagle fail, rather than skip, if the tool is missing
       HAPSELECT_REQUIRE_TOOLS: "1"
       # The run fails if total coverage drops below this
-      COVERAGE_FLOOR: "85"
+      COVERAGE_FLOOR: "95"
     steps:
       - uses: actions/checkout@v4
 

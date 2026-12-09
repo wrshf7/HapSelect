@@ -216,7 +216,6 @@ test_that("a chromosome the map has no markers for is reported, not blocked empt
 })
 
 test_that("blocking chromosomes in parallel gives the same blocks as in turn", {
-  skip_on_cran()
   local_quiet_progress()
   one <- random_chromosome(31)
   two <- random_chromosome(32)
@@ -322,7 +321,7 @@ test_that("a chromosome with no LD pairs gives a block per marker, with a warnin
                data.frame(SNP = "u1", Chromosome = 3L, Position = 100))
 
   expect_warning(blocks <- perform_ld_blocking(one$ld, map, threshold = 0.5),
-                 "no LD pairs on chromosomes 2, 3")
+                 "No LD pairs on chromosome\\(s\\) 2, 3")
 
   expect_named(blocks, c("1", "2", "3"))
   expect_equal(blocks[["1"]], list(c("m1", "m2", "m3")))

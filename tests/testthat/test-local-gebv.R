@@ -59,7 +59,7 @@ make_gebv_haploblocks <- function() {
 # Tests: output structure -----------------------------------------------------
 
 test_that("local GEBV computation returns a named list with correct structure", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -99,7 +99,7 @@ test_that("local GEBV computation returns a named list with correct structure", 
 # Tests: haplotype effect values ----------------------------------------------
 
 test_that("local GEBV computation computes correct haplotype effects with center = TRUE", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -125,7 +125,7 @@ test_that("local GEBV computation computes correct haplotype effects with center
 # Tests: block variance -------------------------------------------------------
 
 test_that("local GEBV computation computes correct block variance", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -143,7 +143,7 @@ test_that("local GEBV computation computes correct block variance", {
 # Tests: missing genotypes ----------------------------------------------------
 
 test_that("set_missing_NA = TRUE produces NA effect for any individual with a missing genotype in the block", {
-  progressr::handlers("void")
+  local_quiet_progress()
   geno           <- make_gebv_geno()
   geno$ind1[geno$marker == "m2"] <- NA_integer_
 
@@ -179,7 +179,7 @@ make_gebv_pecov <- function() {
 }
 
 test_that("local GEBV computation adds PEV and p-value columns when marker_pecov is supplied", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -202,7 +202,7 @@ test_that("local GEBV computation adds PEV and p-value columns when marker_pecov
 
 
 test_that("local GEBV computation computes correct PEV values with diagonal marker_pecov", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -238,7 +238,7 @@ test_that("local GEBV computation computes correct PEV values with diagonal mark
 
 
 test_that("local GEBV computation p-values satisfy 2*(1 - pnorm(|effect/sqrt(PEV)|))", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -256,7 +256,7 @@ test_that("local GEBV computation p-values satisfy 2*(1 - pnorm(|effect/sqrt(PEV
 
 
 test_that("local GEBV computation does not add PEV columns when marker_pecov is absent", {
-  progressr::handlers("void")
+  local_quiet_progress()
   result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -271,7 +271,7 @@ test_that("local GEBV computation does not add PEV columns when marker_pecov is 
 
 
 test_that("set_missing_NA = FALSE imputes missing genotypes rather than returning NA", {
-  progressr::handlers("void")
+  local_quiet_progress()
   geno           <- make_gebv_geno()
   geno$ind1[geno$marker == "m2"] <- NA_integer_
 
@@ -291,13 +291,17 @@ test_that("set_missing_NA = FALSE imputes missing genotypes rather than returnin
 })
 
 
-test_that("parallel local GEBV matches serial results", {
-  progressr::handlers("void")
-  old_options <- options(
-    future.availableCores.custom = 1L,
-    future.availableCores.methods = "custom"
-  )
-  on.exit(options(old_options), add = TRUE)
+test_that("parallel local GEBV matches serial results, on 2 workers", {
+  skip_if(future::availableCores() < 2, "needs 2 cores")
+  local_quiet_progress()
+  withr::local_options(HapSelect.cpu_cores = 2L)
+  # Record that the chunks really go to 2 workers, rather than the single-worker path
+  real_future_map <- furrr::future_map
+  workers_used <- NULL
+  local_mocked_bindings(future_map = function(...) {
+    workers_used <<- future::nbrOfWorkers()
+    real_future_map(...)
+  }, .package = "furrr")
 
   serial_result <- .compute_local_block_effects(
     geno           = make_gebv_geno(),
@@ -324,13 +328,14 @@ test_that("parallel local GEBV matches serial results", {
   expect_equal(parallel_result$Haplotype_ID_Matrix, serial_result$Haplotype_ID_Matrix)
   expect_equal(parallel_result$Haplotype_Effect_Matrix, serial_result$Haplotype_Effect_Matrix, tolerance = 1e-10)
   expect_equal(parallel_result$Haplotypes, serial_result$Haplotypes, tolerance = 1e-10)
+  expect_equal(workers_used, 2)
 })
 
 
 # Tests: wrapper equivalence --------------------------------------------------
 
 test_that("compute_local_GEBV and compute_haplotype_effects produce identical output", {
-  progressr::handlers("void")
+  local_quiet_progress()
   args <- list(
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
@@ -344,4 +349,189 @@ test_that("compute_local_GEBV and compute_haplotype_effects produce identical ou
   result_haplo <- do.call(compute_haplotype_effects, args)
 
   expect_equal(result_gebv, result_haplo)
+})
+
+
+# Tests: missing genotypes ----------------------------------------------------------------
+
+test_that("an individual missing every marker in a block gets NA there, either way missing values are handled", {
+  local_quiet_progress()
+  geno <- make_gebv_geno()
+  geno[1:2, "ind2"] <- NA
+
+  for (set_missing_NA in c(TRUE, FALSE)) {
+    result <- .compute_local_block_effects(geno, make_gebv_marker_effects(), make_gebv_haploblocks(),
+                                           set_missing_NA = set_missing_NA)
+    effects <- result$Haplotype_Effect_Matrix
+
+    expect_true(is.na(effects["B1", "ind2"]), info = set_missing_NA)
+    # Its other block, and everyone else, are unaffected
+    expect_false(anyNA(effects["B2", ]), info = set_missing_NA)
+    expect_false(anyNA(effects["B1", c("ind1", "ind3", "ind4")]), info = set_missing_NA)
+  }
+})
+
+
+# Tests: input checks ---------------------------------------------------------------------
+
+test_that("check_haploblocks_df needs Block, Block_ID and Chrom, with markers as text split by ';'", {
+  blocks <- make_gebv_haploblocks()
+
+  expect_error(check_haploblocks_df(blocks[, c("Block_ID", "Block")]), "'Block', 'Block_ID', and 'Chrom'")
+  bad <- blocks
+  bad$Block <- factor(bad$Block)
+  expect_error(check_haploblocks_df(bad), "not a factor")
+  bad <- blocks
+  bad$Block[2] <- NA
+  expect_error(check_haploblocks_df(bad), "separated by a ';'")
+  # A trailing ";" is harmless: strsplit() drops the empty piece after it
+  for (empty in c(";m1", "m1;;m2")) {
+    bad <- blocks
+    bad$Block[1] <- empty
+    expect_error(check_haploblocks_df(bad), "empty marker IDs", info = empty)
+  }
+  expect_warning(check_haploblocks_df(transform(blocks, Block = c("m1", "m3"))), "single marker blocks")
+  expect_no_warning(check_haploblocks_df(blocks))
+})
+
+test_that("check_effects turns marker names into text and effects into numbers, with a warning", {
+  effects <- make_gebv_marker_effects()
+
+  expect_equal(expect_no_warning(check_effects(effects)), effects)
+
+  numeric_names <- data.frame(SNP = 1:3, Effect = effects$Effect)
+  expect_warning(checked <- check_effects(numeric_names), "Coerced SNP names to characters")
+  expect_equal(checked$SNP, c("1", "2", "3"))
+
+  text_effects <- data.frame(SNP = effects$SNP, Effect = as.character(effects$Effect), stringsAsFactors = FALSE)
+  expect_warning(checked <- check_effects(text_effects), "Coercing marker effects for trait Effect to numeric")
+  expect_equal(checked$Effect, effects$Effect)
+})
+
+test_that("a marker covariance matrix of the wrong size is rejected", {
+  local_quiet_progress()
+
+  expect_error(.compute_local_block_effects(make_gebv_geno(), make_gebv_marker_effects(), make_gebv_haploblocks(),
+                                            marker_pecov = diag(2)),
+               "number of rows and columns equal to the number of markers")
+})
+
+
+# Tests: splitting the work for parallel runs ---------------------------------------------
+
+test_that("chunk counts follow each group's cost, and every group gets at least one", {
+  expect_equal(unname(allocate_chunk_counts(c(a = 1, b = 3), c(a = 10L, b = 10L), 6)), c(2, 4))
+  # Fewer chunks asked for than there are groups still gives each group one
+  expect_equal(unname(allocate_chunk_counts(c(a = 1, b = 3, c = 2), c(a = 5L, b = 5L, c = 5L), 2)), c(1, 1, 1))
+  # Groups that cost nothing share the chunks evenly
+  expect_equal(unname(allocate_chunk_counts(c(a = 0, b = 0), c(a = 10L, b = 10L), 6)), c(3, 3))
+})
+
+test_that("chunks a group cannot use, having too few blocks, go to the groups that can", {
+  # b's cost earns it 5 chunks but it has only 2 blocks; the 3 left over go to a
+  counts <- allocate_chunk_counts(c(a = 1, b = 9), c(a = 5L, b = 2L), 6)
+
+  expect_equal(unname(counts), c(4, 2))
+  expect_equal(sum(counts), 6)
+  # When every group is full, the spare chunks are dropped
+  expect_equal(unname(allocate_chunk_counts(c(a = 1, b = 1), c(a = 1L, b = 1L), 5)), c(1, 1))
+})
+
+test_that("blocks are packed into chunks of similar cost, each block exactly once", {
+  costs <- c(a = 5, b = 4, c = 3, d = 2, e = 1)
+
+  chunks <- make_balanced_chunks(names(costs), costs, 2)
+
+  # Largest first, each into the lighter chunk: a | b, c | a, d | a, d, e
+  expect_equal(chunks, list(c("a", "d", "e"), c("b", "c")))
+  expect_equal(make_balanced_chunks(names(costs), costs, 10), as.list(names(costs)))
+  expect_equal(make_balanced_chunks(names(costs), costs, 0), list(names(costs)[order(-costs)]))
+})
+
+test_that("each chunk carries just the markers its blocks need, indexed from the chunk", {
+  local_quiet_progress()
+  geno <- make_gebv_geno()
+  prep <- prepare_local_gebv_inputs(geno, make_gebv_marker_effects(), make_gebv_haploblocks(), make_gebv_pecov())
+
+  payloads <- build_gebv_chunk_payloads(prep, make_gebv_haploblocks(), workers = 1, chunk_size = 1)
+
+  expect_length(payloads, 2)
+  blocks <- setNames(strsplit(make_gebv_haploblocks()$Block, ";"), make_gebv_haploblocks()$Block_ID)
+  for (payload in payloads) {
+    expect_equal(payload$chunk_marker_ids, unlist(blocks[payload$block_ids], use.names = FALSE))
+    for (b in payload$block_ids) {
+      local <- payload$block_local_idx[[b]]
+      expect_equal(payload$chunk_marker_ids[local], blocks[[b]])
+      expect_equal(unname(payload$geno_chunk[local, , drop = FALSE]),
+                   unname(as.matrix(geno[match(blocks[[b]], geno$marker), 4:7])))
+      expect_equal(unname(payload$effect_chunk[local]),
+                   make_gebv_marker_effects()$Effect[match(blocks[[b]], make_gebv_marker_effects()$SNP)])
+      expect_equal(dim(payload$pecov_chunk), rep(length(payload$chunk_marker_ids), 2))
+    }
+  }
+})
+
+test_that("parallel mode with one core works through the chunks in turn, matching serial", {
+  local_quiet_progress()
+  withr::local_options(HapSelect.cpu_cores = 1L)
+  local_mocked_bindings(future_map = function(...) stop("should not start workers"), .package = "furrr")
+  args <- list(make_gebv_geno(), make_gebv_marker_effects(), make_gebv_haploblocks(), make_gebv_pecov())
+
+  serial <- do.call(.compute_local_block_effects, c(args, parallel = FALSE))
+  chunked <- do.call(.compute_local_block_effects, c(args, parallel = TRUE, chunk_size = 1))
+
+  expect_equal(chunked, serial)
+})
+
+test_that("without mean adjustment, a missing genotype is filled with its marker's mean", {
+  local_quiet_progress()
+  geno <- make_gebv_geno()
+  geno[1, "ind2"] <- NA
+
+  result <- .compute_local_block_effects(geno, make_gebv_marker_effects(), make_gebv_haploblocks(),
+                                         set_missing_NA = FALSE, mean_adjust = FALSE)
+
+  # ind2 at B1: m1 missing, filled with mean(0, 1, 1) = 2/3; m2 = 0. Effects 0.5 and -0.3
+  expect_equal(result$Haplotype_Effect_Matrix["B1", "ind2"], 2/3 * 0.5 + 0 * -0.3)
+  # ind1 at B1, uncentred: 0 * 0.5 + 1 * -0.3
+  expect_equal(result$Haplotype_Effect_Matrix["B1", "ind1"], -0.3)
+})
+
+
+# Tests: missing markers ------------------------------------------------------------------
+
+test_that("a block marker missing from geno or the effects is named, with the table missing it", {
+  local_quiet_progress()
+  run <- function(geno = make_gebv_geno(), effects = make_gebv_marker_effects(), blocks = make_gebv_haploblocks()) {
+    .compute_local_block_effects(geno, effects, blocks)
+  }
+
+  expect_error(run(geno = make_gebv_geno()[1:2, ]), "1 block marker\\(s\\) missing from geno: m3")
+  expect_error(run(effects = make_gebv_marker_effects()[1:2, ]), "1 block marker\\(s\\) missing from marker_effects: m3")
+  many <- transform(make_gebv_haploblocks(), Block = c("m1;m2", paste0("x", 1:7, collapse = ";")))
+  expect_error(run(blocks = many), "7 block marker\\(s\\) missing from geno: x1, x2, x3, x4, x5, \\.\\.\\.")
+})
+
+test_that("markers in no block need neither a genotype nor an effect", {
+  local_quiet_progress()
+  expected <- .compute_local_block_effects(make_gebv_geno(), make_gebv_marker_effects(), make_gebv_haploblocks())
+  extra_effect <- rbind(make_gebv_marker_effects(), data.frame(SNP = "m9", Effect = 1))
+  extra_geno <- rbind(make_gebv_geno(), data.frame(marker = "m9", chrom = 1L, pos = 900L,
+                                                   ind1 = 1L, ind2 = 1L, ind3 = 1L, ind4 = 1L))
+
+  expect_equal(.compute_local_block_effects(make_gebv_geno(), extra_effect, make_gebv_haploblocks()), expected)
+  expect_equal(.compute_local_block_effects(extra_geno, make_gebv_marker_effects(), make_gebv_haploblocks()), expected)
+})
+
+test_that("parallel chunks keep each chromosome's blocks together", {
+  local_quiet_progress()
+  blocks <- data.frame(Block_ID = paste0("B", 1:4), Block = c("m1", "m2", "m3", "m1;m2"),
+                       Chrom = c(1L, 2L, 1L, 2L), stringsAsFactors = FALSE)
+  prep <- suppressWarnings(prepare_local_gebv_inputs(make_gebv_geno(), make_gebv_marker_effects(), blocks))
+
+  payloads <- build_gebv_chunk_payloads(prep, blocks, workers = 1, chunk_size = 100)
+
+  chrom <- setNames(blocks$Chrom, blocks$Block_ID)
+  for (payload in payloads) expect_length(unique(chrom[payload$block_ids]), 1)
+  expect_setequal(unlist(lapply(payloads, `[[`, "block_ids")), blocks$Block_ID)
 })

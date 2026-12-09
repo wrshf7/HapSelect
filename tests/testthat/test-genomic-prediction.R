@@ -291,7 +291,7 @@ test_that("missing genotypes without mean imputation stop with a clear message",
   d$geno[3, "ind10"] <- NA
 
   expect_error(quietly(create_marker_effects_file(d$geno, d$BLUE, mean_impute = FALSE)),
-               "1 missing genotype.*mean_impute = TRUE")
+               "missing genotypes and mean_impute = FALSE")
 
   # A missing genotype in an individual without a phenotype does not take part in the fit
   d$BLUE <- d$BLUE[d$BLUE$ID != "ind10", ]

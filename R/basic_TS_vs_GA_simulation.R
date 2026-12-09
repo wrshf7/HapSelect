@@ -16,7 +16,8 @@
 # max_cM_chr: default value of 100 used per chromosome. This argument is only used if genetic_map_position is not supplied.
 # colors: the colors of the GA selected, TS selected, GA/TS selected overlapping parents, and all other individuals
 
-# function to check compatibility
+# Checks geno, marker_effects and map list the same markers, with no missing or duplicated IDs.
+# The order may differ: callers reorder marker_effects to match geno afterwards
 check_geno_marker_compatibility = function(geno, marker_effects, map){
 
   # Extract marker IDs
@@ -275,9 +276,7 @@ generate_selection_pca_plot = function(genotype_matrix_centered,
   # simulation has already run by now, so its results are returned without the PCA rather than
   # lost to an error
   if(nrow(genotype_matrix_centered) < 3 || ncol(genotype_matrix_centered) < 2){
-    warning("The PCA plot was skipped: it needs at least 3 individuals and 2 markers that vary, ",
-            "and this population has ", nrow(genotype_matrix_centered), " individuals and ",
-            ncol(genotype_matrix_centered), " varying markers. The simulation results are unaffected.")
+    warning("The PCA plot was skipped: it needs at least 3 individuals and 2 varying markers.", call. = FALSE)
     return(NULL)
   }
 
@@ -663,16 +662,11 @@ Haplotype_vs_TS_simulation = function(
 ){
   report_step("haplotype_simulation")
 
+  # Same markers in geno_phased, marker_effects and map, each listed once
   check_geno_marker_compatibility(geno_phased, marker_effects, map)
 
-  # GEBVs multiply genotypes by effects row for row, and the marker names written for
-  # genomicSimulation come from marker_effects, so both must list the markers in one order
-  if(!identical(as.character(geno_phased[[1]]), as.character(marker_effects$SNP))){
-    stop("marker_effects must list its markers in the same marker order as geno_phased. ",
-         "create_marker_effects_file() returns effects in the order of the genotypes it is given, ",
-         "so build them from genotypes in the same order, or reorder them with ",
-         "marker_effects[match(geno_phased[[1]], marker_effects$SNP), ].")
-  }
+  # Reorder marker_effects to match geno_phased's marker order
+  marker_effects <- marker_effects[match(as.character(geno_phased[[1]]), as.character(marker_effects$SNP)), , drop = FALSE]
 
   #check the number of crosses per generation
   if(length(num_cross_per_gen) >1  || anyNA(as.numeric(num_cross_per_gen))) stop("The num_cross_per_gen value must either be NULL or a single numeric and cannot be NA!")

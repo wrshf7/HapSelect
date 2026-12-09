@@ -166,10 +166,7 @@ ga_status <- function(obj, maximize = TRUE, run = NA, width = Inf){
 check_n_founders <- function(n_founders, n_individuals) {
   if(!is.numeric(n_founders) || length(n_founders) != 1 || is.na(n_founders) ||
      n_founders != round(n_founders) || n_founders < 2 || n_founders > n_individuals){
-    stop(sprintf(
-      "n_founders must be a whole number from 2 to %d, the number of individuals to choose from. %s were asked for, from %d individuals.",
-      n_individuals, paste(format(n_founders), collapse = ", "), n_individuals
-    ), call. = FALSE)
+    stop("n_founders must be a whole number from 2 to ", n_individuals, " (the number of individuals).", call. = FALSE)
   }
 }
 

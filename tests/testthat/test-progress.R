@@ -11,16 +11,15 @@
 
 test_that("every step declared in the package has a label", {
   # A typo would otherwise ship a step the platform cannot map and nobody can name.
-  sources <- list.files(test_path("..", ".."), pattern = "[.]R$",
-                        recursive = TRUE, full.names = TRUE)
-  sources <- sources[grepl("/R/", sources, fixed = TRUE)]
-  skip_if(length(sources) == 0, "package sources not reachable from the test directory")
-
-  declared <- unlist(lapply(sources, function(f) {
-    lines <- readLines(f, warn = FALSE)
-    hits <- regmatches(lines, regexpr('report_step\\("[^"]+"\\)', lines))
-    gsub('report_step\\("|"\\)', "", hits)
-  }))
+  # Read from the package's own functions rather than its source files, which are not there
+  # when the package is installed, as under R CMD check and covr
+  ns <- asNamespace("HapSelect")
+  functions <- Filter(is.function, mget(ls(ns, all.names = TRUE), envir = ns))
+  declared <- unlist(lapply(functions, function(f) {
+    code <- deparse(f)
+    hits <- regmatches(code, gregexpr('report_step\\("[^"]+"\\)', code))
+    gsub('report_step\\("|"\\)', "", unlist(hits))
+  }), use.names = FALSE)
   declared <- setdiff(declared, "")
   expect_gt(length(declared), 0)
 

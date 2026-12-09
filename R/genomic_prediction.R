@@ -67,12 +67,9 @@ fit_marker_effects = function(geno, BLUE, h2_method, ploidy, mean_impute){
   #and columns are markers (Z matrix) to connect phenos to marker effects.
   geno_mat = t(geno[, BLUE[,1]])
 
-  # rrBLUP takes no missing genotypes. Only the phenotyped individuals take part in the fit
-  n_missing = sum(is.na(geno_mat))
-  if(n_missing > 0){
-    stop(sprintf(paste0("The phenotyped individuals have %d missing genotype%s, and mean_impute is FALSE. ",
-                        "Use mean_impute = TRUE to fill each with its marker's mean, or impute the genotypes beforehand."),
-                 n_missing, if(n_missing == 1) "" else "s"), call. = FALSE)
+  # rrBLUP takes no missing genotypes. Only the phenotyped individuals are checked, as only they are fit
+  if(anyNA(geno_mat)){
+    stop("geno has missing genotypes and mean_impute = FALSE. Set mean_impute = TRUE, or impute them beforehand.", call. = FALSE)
   }
 
   #allele frequencies
@@ -213,7 +210,7 @@ cross_validation = function(geno, BLUE, train_prop = 0.9, fold = 30L, h2_method 
 
   # Each fold needs individuals both to train on and to validate
   if(!is.numeric(train_prop) || length(train_prop) != 1 || is.na(train_prop) || train_prop <= 0 || train_prop >= 1){
-    stop("train_prop must be a number between 0 and 1 (not 0 or 1 themselves): the share of individuals each fold trains on.")
+    stop("train_prop must be a number between 0 and 1, exclusive.")
   }
 
   h2_method = match.arg(h2_method)

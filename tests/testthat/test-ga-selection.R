@@ -241,7 +241,7 @@ test_that("parent selection asks for 2 to as many founders as there are individu
                  "n_founders must be a whole number from 2 to 7", info = format(bad))
   }
   expect_error(local_gebv_parent_selection(lgebv, n_founders = 6, monitor = FALSE),
-               "n_founders must be a whole number from 2 to 5.*6 were asked for, from 5 individuals")
+               "n_founders must be a whole number from 2 to 5")
   expect_error(haplotype_parent_selection(haplotype, n_founders = 8, monitor = FALSE),
                "n_founders must be a whole number from 2 to 7")
 })

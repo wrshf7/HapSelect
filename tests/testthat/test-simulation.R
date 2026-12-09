@@ -440,12 +440,27 @@ test_that("both simulations run with mean_adjust = FALSE, ranking on uncentred G
   expect_setequal(names(groups)[groups %in% c("TS", "Both")], top)
 })
 
-test_that("the haplotype simulation stops on marker effects in a different order", {
+test_that("the haplotype simulation puts marker effects in the genotypes' order", {
   local_quiet_progress()
-  local_mocked_bindings(run_basic_simulation = function(...) stop("should not have simulated"))
+  # What would be written for genomicSimulation, for effects in either order
+  written <- function(effects) {
+    seen <- NULL
+    local_mocked_bindings(write_sim_files = function(GA_geno, TS_geno, map, marker_effects, temp_string) {
+      seen <<- list(TS_geno = TS_geno, marker_effects = marker_effects)
+      stop("captured")
+    })
+    try(run_quietly(Haplotype_vs_TS_simulation(sim_ga_output(), sim_geno_phased(), effects, sim_map(),
+                                               PCA = FALSE)), silent = TRUE)
+    seen
+  }
 
-  expect_error(Haplotype_vs_TS_simulation(sim_ga_output(), sim_geno_phased(), sim_effects()[12:1, ], sim_map()),
-               "same marker order as geno_phased[\\s\\S]*create_marker_effects_file", perl = TRUE)
+  in_order <- written(sim_effects())
+  reversed <- written(sim_effects()[12:1, ])
+
+  expect_equal(reversed$marker_effects$marker, sim_geno_phased()[[1]])
+  expect_equal(unname(as.matrix(reversed$marker_effects)), unname(as.matrix(in_order$marker_effects)))
+  # The truncation parents are chosen by GEBVs from correctly matched effects
+  expect_equal(reversed$TS_geno, in_order$TS_geno)
 })
 
 test_that("both simulations keep as many parents each generation as they were given", {
