@@ -475,10 +475,13 @@ test_that("parallel mode with one core works through the chunks in turn, matchin
   local_quiet_progress()
   withr::local_options(HapSelect.cpu_cores = 1L)
   local_mocked_bindings(future_map = function(...) stop("should not start workers"), .package = "furrr")
-  args <- list(make_gebv_geno(), make_gebv_marker_effects(), make_gebv_haploblocks(), make_gebv_pecov())
+  run <- function(...) {
+    .compute_local_block_effects(make_gebv_geno(), make_gebv_marker_effects(), make_gebv_haploblocks(),
+                                 make_gebv_pecov(), ...)
+  }
 
-  serial <- do.call(.compute_local_block_effects, c(args, parallel = FALSE))
-  chunked <- do.call(.compute_local_block_effects, c(args, parallel = TRUE, chunk_size = 1))
+  serial <- run(parallel = FALSE)
+  chunked <- run(parallel = TRUE, chunk_size = 1)
 
   expect_equal(chunked, serial)
 })
