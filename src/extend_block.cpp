@@ -125,8 +125,9 @@ std::vector<std::string> extend_block(
       block.insert(block.begin(), failed_markers.begin(), failed_markers.end());
       block.insert(block.begin(), candidate_marker);
     } else {
-      // Append to block: [block | failed_markers | candidate]
-      block.insert(block.end(), failed_markers.begin(), failed_markers.end());
+      // Append to block: [block | failed_markers | candidate]. failed_markers is newest first,
+      // so it is reversed here to keep position order
+      block.insert(block.end(), failed_markers.rbegin(), failed_markers.rend());
       block.push_back(candidate_marker);
     }
 

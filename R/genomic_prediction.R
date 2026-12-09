@@ -41,6 +41,8 @@ fit_marker_effects = function(geno, BLUE, h2_method, ploidy, mean_impute){
   if(!is.numeric(BLUE[,2])){
     stop("Column 2 of BLUE must be numeric (phenotype, BLUE, or de-regressed BLUP values).")
   }
+  # IDs are matched to geno's columns by name. A factor would index them by its codes instead
+  BLUE[[1]] = as.character(BLUE[[1]])
 
   if(length(ploidy) != 1 || is.na(ploidy) || is.null(ploidy) || !is.integer(ploidy)){
     stop("Please provide a singular integer value for the ploidy. This can be specified using the #L format, where # is the ploidy number (2L is the default).")
@@ -64,6 +66,11 @@ fit_marker_effects = function(geno, BLUE, h2_method, ploidy, mean_impute){
   #only select columns that appear in the phenotype file and transpose the matrix. Rows are individuals
   #and columns are markers (Z matrix) to connect phenos to marker effects.
   geno_mat = t(geno[, BLUE[,1]])
+
+  # rrBLUP takes no missing genotypes. Only the phenotyped individuals are checked, as only they are fit
+  if(anyNA(geno_mat)){
+    stop("geno has missing genotypes and mean_impute = FALSE. Set mean_impute = TRUE, or impute them beforehand.", call. = FALSE)
+  }
 
   #allele frequencies
   means = colMeans(geno_mat, na.rm = TRUE)
@@ -112,6 +119,7 @@ compute_prediction_accuracy = function(geno, marker_effects, BLUE, mean_impute){
     geno = impute_geno(geno)
   }
 
+  BLUE[[1]] = as.character(BLUE[[1]])
   geno_mat = t(geno[, BLUE[,1]])
 
   #create a matrix of n individuals and columns equal to number of markers
@@ -198,6 +206,11 @@ cross_validation = function(geno, BLUE, train_prop = 0.9, fold = 30L, h2_method 
 
   if(length(fold) > 1 || is.na(fold) || !is.integer(fold)){
     stop("Provide a valid integer designation for the number of folds, fold, in #L format (e.g., 30L).")
+  }
+
+  # Each fold needs individuals both to train on and to validate
+  if(!is.numeric(train_prop) || length(train_prop) != 1 || is.na(train_prop) || train_prop <= 0 || train_prop >= 1){
+    stop("train_prop must be a number between 0 and 1, exclusive.")
   }
 
   h2_method = match.arg(h2_method)

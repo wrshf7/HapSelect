@@ -422,3 +422,18 @@ test_that("malformed genotypes are left to check_ld_matrix to report", {
   expect_silent(advise_parallel_ld("not a data frame", NULL))
   expect_silent(advise_parallel_ld(data.frame(a = 1, b = 2), NULL))
 })
+
+
+test_that("pairwise_ld needs SNP names as text, then numeric chromosome, position and dosages", {
+  geno <- data.frame(SNP = c("a", "b"), Chromosome = 1, Position = c(1, 2), i1 = c(0, 1), i2 = c(2, 1),
+                     stringsAsFactors = FALSE)
+  with <- function(column, value) { geno[[column]] <- value; geno }
+
+  expect_error(check_ld_matrix(geno[, 1:3]), "at least 4 columns")
+  expect_error(check_ld_matrix(as.matrix(geno)), "at least 4 columns")
+  expect_error(check_ld_matrix(with("SNP", 1:2)), "Column 1 of genotype_matrix must be character")
+  expect_error(check_ld_matrix(with("Chromosome", c("1", "1"))), "Column 2 of genotype_matrix must be numeric")
+  expect_error(check_ld_matrix(with("Position", c("1", "2"))), "Column 3 of genotype_matrix must be numeric")
+  expect_error(check_ld_matrix(with("i1", c("0", "1"))), "Columns 4 and onward of genotype_matrix must be numeric")
+  expect_silent(check_ld_matrix(geno))
+})

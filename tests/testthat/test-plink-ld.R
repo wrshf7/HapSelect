@@ -94,13 +94,6 @@ test_that("plink_pairwise_ld_geno errors when geno is not a valid data frame", {
 # Both entry points report the one plink_ld step, so a call shows one step whichever
 # input it starts from, and the genotype path's own preparation falls inside it.
 
-skip_if_no_plink <- function() {
-  skip_if(
-    inherits(tryCatch(HapSelect:::find_plink(), error = function(e) e), "error"),
-    "PLINK executable not found"
-  )
-}
-
 plink_progress_genotypes <- function() {
   data.frame(
     marker = paste0("m", 1:4),
@@ -308,4 +301,112 @@ test_that("the .ped file is written a chunk of individuals at a time, reporting 
   expect_gt(length(fractions), 1)
   expect_false(is.unsorted(fractions))
   expect_equal(fractions[length(fractions)], 1)
+})
+
+
+# Reading PLINK's files ---------------------------------------------------------------------
+
+# A .bim and a .ld written to a fresh directory, as PLINK would leave them
+plink_files <- function(bim_lines, ld_lines, env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  paths <- list(bim = file.path(dir, "toy.bim"), ld = file.path(dir, "toy.ld"))
+  if (!is.null(bim_lines)) writeLines(bim_lines, paths$bim)
+  if (!is.null(ld_lines)) writeLines(ld_lines, paths$ld)
+  paths
+}
+
+toy_bim <- c("1 snp1 0 100 A G", "1 snp2 0 200 A G", "2 snp3 0 100 A G", "2 snp4 0 200 A G")
+ld_header <- "CHR_A BP_A SNP_A CHR_B BP_B SNP_B R2"
+
+test_that("an empty .ld gives an empty LD table with the expected columns", {
+  files <- plink_files(toy_bim, NULL)
+  file.create(files$ld)
+
+  ld <- format_plink_ld(files$ld, files$bim)
+
+  expect_equal(nrow(ld), 0)
+  expect_named(ld, c("Chrom", "Locus1", "Locus2", "Name1", "Name2", "LD"))
+  # The chromosome keeps the .bim's type, so the table binds with non-empty ones
+  expect_type(ld$Chrom, typeof(read_plink_bim(files$bim)$Chrom))
+})
+
+test_that("pairs across chromosomes are dropped with a warning", {
+  files <- plink_files(toy_bim, c(ld_header, "1 100 snp1 1 200 snp2 0.8", "1 200 snp2 2 100 snp3 0.3",
+                                  "2 100 snp3 2 200 snp4 0.6"))
+
+  expect_warning(ld <- format_plink_ld(files$ld, files$bim), "cross-chromosome marker pairs")
+
+  expect_equal(ld$Name1, c("snp1", "snp3"))
+  expect_equal(ld$LD, c(0.8, 0.6))
+})
+
+test_that("the LD table comes out sorted by chromosome and locus, whatever PLINK's order", {
+  files <- plink_files(toy_bim, c(ld_header, "2 100 snp3 2 200 snp4 0.6", "1 100 snp1 1 200 snp2 0.8"))
+
+  ld <- format_plink_ld(files$ld, files$bim)
+
+  expect_equal(ld$Name1, c("snp1", "snp3"))
+  expect_equal(rownames(ld), c("1", "2"))
+})
+
+test_that("a .bim already read can be passed in place of its path", {
+  files <- plink_files(toy_bim, c(ld_header, "1 100 snp1 1 200 snp2 0.8"))
+
+  expect_equal(format_plink_ld(files$ld, read_plink_bim(files$bim)), format_plink_ld(files$ld, files$bim))
+})
+
+test_that("an .ld without the needed columns, or naming markers the .bim lacks, is rejected", {
+  files <- plink_files(toy_bim, c("CHR_A SNP_A CHR_B SNP_B", "1 snp1 1 snp2"))
+  expect_error(format_plink_ld(files$ld, files$bim), "must contain the columns SNP_A, SNP_B, and R2")
+
+  files <- plink_files(toy_bim, c(ld_header, "1 100 snp1 1 200 snp9 0.8"))
+  expect_error(format_plink_ld(files$ld, files$bim), "not found in the .bim file")
+
+  expect_error(format_plink_ld(file.path(tempdir(), "no-such.ld"), files$bim), "did not produce an .ld output file")
+})
+
+test_that("a missing, empty or too narrow .bim is rejected", {
+  files <- plink_files(NULL, NULL)
+  expect_error(read_plink_bim(files$bim), "PLINK .bim file not found")
+
+  file.create(files$bim)
+  expect_error(read_plink_bim(files$bim), "PLINK .bim file is empty")
+
+  writeLines(c("1 snp1 0", "1 snp2 0"), files$bim)
+  expect_error(read_plink_bim(files$bim), "at least 4 columns")
+})
+
+test_that("loci are numbered from 1 within each chromosome, and extra columns are dropped", {
+  files <- plink_files(c(toy_bim, "3 snp5 0 50 A G"), NULL)
+
+  bim <- read_plink_bim(files$bim)
+
+  expect_named(bim, c("Chrom", "SNP", "CM", "Position", "Locus"))
+  expect_equal(bim$Locus, c(1, 2, 1, 2, 1))
+})
+
+
+# Writing genotypes for PLINK ---------------------------------------------------------------
+
+test_that("dosages are written as allele pairs, and missing calls as 0 0", {
+  dir <- withr::local_tempdir()
+  prefix <- file.path(dir, "toy")
+  geno <- data.frame(SNP = c("m1", "m2"), Chromosome = 1L, Position = c(500000, 1500000),
+                     a = c(0, 2), b = c(1, NA))
+
+  write_plink_ped_map(geno, prefix)
+
+  ped <- strsplit(readLines(paste0(prefix, ".ped")), "\t")
+  expect_equal(ped[[1]], c("F1", "I1", "0", "0", "0", "-9", "A", "A", "G", "G"))
+  expect_equal(ped[[2]], c("F2", "I2", "0", "0", "0", "-9", "A", "G", "0", "0"))
+  # Positions in full, not as 5e+05
+  expect_equal(readLines(paste0(prefix, ".map")), c("1\tm1\t0\t500000", "1\tm2\t0\t1500000"))
+})
+
+test_that("fractional dosages are refused rather than written as heterozygotes", {
+  dir <- withr::local_tempdir()
+  geno <- data.frame(SNP = "m1", Chromosome = 1L, Position = 100, a = 0.1, b = 1.9)
+
+  expect_error(write_plink_ped_map(geno, file.path(dir, "toy")), "fractional dosages.*prefer_ds = FALSE")
+  expect_false(file.exists(file.path(dir, "toy.ped")))
 })

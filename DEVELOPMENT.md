@@ -17,6 +17,17 @@ Now that dependencies are installed, run the tests:
 devtools::test()
 ```
 
+Tests that run PLINK or Beagle skip when the tool is not installed. CI installs both and sets
+`HAPSELECT_REQUIRE_TOOLS=1`, which turns those skips into failures. Set it locally to make sure
+none of them are skipping.
+
+## Coverage
+```
+covr::report(covr::package_coverage())
+```
+Files left out of coverage are listed in `.covrignore`, which CI reads too, so local and CI numbers
+match. CI fails if total coverage drops below `COVERAGE_FLOOR`, set in `.github/workflows/r.yml`.
+
 ## Benchmarking LD Implementations
 To compare the internal LD calculation against the PLINK-backed implementation on a synthetic dataset:
 ```

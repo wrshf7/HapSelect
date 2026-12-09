@@ -283,3 +283,23 @@ test_that("filtering the LD table below the blocking threshold changes nothing",
   expect_lt(nrow(ld[ld$LD >= 0.2, ]), nrow(ld))
   expect_identical(filtered, unfiltered)
 })
+
+
+# Strategy settings ---------------------------------------------------------------------------
+
+test_that("ld_strategy takes a threshold from 0 to 1 and a tolerance of at least 0", {
+  for (bad in list(-0.1, 1.1, "0.5")) {
+    expect_error(ld_strategy(make_ld_fixture(), threshold = bad), "threshold must be a number between 0 and 1")
+  }
+  for (bad in list(-1, "1")) {
+    expect_error(ld_strategy(make_ld_fixture(), tolerance = bad), "tolerance must be a non-negative number")
+  }
+  expect_s3_class(ld_strategy(make_ld_fixture(), threshold = 0, tolerance = 0), "ld_strategy")
+})
+
+test_that("graph_strategy refuses an ld_min_r2 above the threshold it would override", {
+  expect_error(graph_strategy(ld_min_r2 = 0.3, theta_extend = 0.4, theta_bridge = 0.25),
+               "ld_min_r2 \\(0.3\\) is above theta_bridge \\(0.25\\)")
+  expect_error(graph_strategy(ld_min_r2 = 0.3, theta_extend = 0.25, theta_bridge = 0.4),
+               "ld_min_r2 \\(0.3\\) is above theta_extend \\(0.25\\)")
+})

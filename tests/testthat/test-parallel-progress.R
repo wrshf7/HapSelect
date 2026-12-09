@@ -31,7 +31,6 @@ with_caller_plan <- function(body) {
 caller_plan_in_place <- function() inherits(future::plan("next"), "tweaked")
 
 test_that("ticks from parallel workers arrive once each, under the step that made them", {
-  skip_on_cran()
   geno <- parallel_ld_fixture()
 
   with_caller_plan({
@@ -56,7 +55,6 @@ test_that("ticks from parallel workers arrive once each, under the step that mad
 })
 
 test_that("stages signalled on workers arrive once each, with a line per finished chromosome", {
-  skip_on_cran()
   geno <- parallel_ld_fixture()
   ld <- pairwise_ld(geno, parallelize = FALSE)
 
@@ -76,7 +74,6 @@ test_that("stages signalled on workers arrive once each, with a line per finishe
 })
 
 test_that("a parallel run puts back the plan that was in place before it", {
-  skip_on_cran()
   geno <- parallel_ld_fixture(chromosomes = 2L)
 
   with_caller_plan({
@@ -86,7 +83,6 @@ test_that("a parallel run puts back the plan that was in place before it", {
 })
 
 test_that("a parallel LD blocking run that fails still puts back the plan", {
-  skip_on_cran()
   ld <- data.frame(Chrom = c(1, 2), Locus1 = 1, Locus2 = 2, Name1 = c("a", "c"),
                    Name2 = c("b", "d"), LD = 0.9)
   # A map naming none of the LD's markers, so blocking fails on the workers

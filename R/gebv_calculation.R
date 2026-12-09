@@ -354,7 +354,17 @@ local_GEBV_haploblock = function(haploblock_ID, markers, geno_markers, marker_pe
 prepare_local_gebv_inputs = function(geno, marker_effects, haploblocks_df, marker_pecov){
   # Check marker effects input
   marker_effects = check_effects(marker_effects)
-  # Align marker_effects with geno markers, ensuring that the marker IDs match and are in the same order.
+  # Every block marker needs a genotype and an effect. Markers in no block are never used
+  block_markers = unique(unlist(strsplit(haploblocks_df$Block, ";")))
+  for(source in list(list(name = "geno", ids = geno[,1]), list(name = "marker_effects", ids = marker_effects[,1]))){
+    missing_ids = setdiff(block_markers, source$ids)
+    if(length(missing_ids) > 0){
+      stop(length(missing_ids), " block marker(s) missing from ", source$name, ": ",
+           paste(utils::head(missing_ids, 5), collapse = ", "), if(length(missing_ids) > 5) ", ...", call. = FALSE)
+    }
+  }
+
+  # Align geno with marker_effects, so row i of each is the same marker
   geno = geno[match(marker_effects[,1], geno[,1]), ]
 
   # Create a lookup table for block markers, where each block ID maps to the indices of the markers in that block.
@@ -385,19 +395,6 @@ prepare_local_gebv_inputs = function(geno, marker_effects, haploblocks_df, marke
   block_marker_idx = lapply(block_marker_ids, function(ids){
     unname(snp_index[ids])
   })
-
-  # Perform input checks
-  if(any(vapply(block_marker_idx, anyNA, logical(1)))){
-    stop("Some haploblock markers in the haploblock data frame are missing from the genotype matrix.")
-  }
-
-  effect_vec_test = lapply(block_marker_ids, function(ids){
-    unname(snp_index[names(effect_vec)])
-  })
-
-  if(any(vapply(effect_vec_test, anyNA, logical(1)))){
-    stop("Some haploblock markers in the haploblock data frame are missing from the marker effects input.")
-  }
 
   if(!missing(marker_pecov) && !all(dim(marker_pecov) == length(effect_vec))) {
     stop("Marker PECOV matrix must have number of rows and columns equal to the number of markers in the effects file.")
@@ -511,7 +508,7 @@ allocate_chunk_counts = function(group_costs, group_sizes, target_n_chunks){
 # view of the full genome-wide matrix — critical on Windows where multisession copies all data to each worker.
 #
 # prep           - list from prepare_local_gebv_inputs
-# haploblocks_df - data frame with Block_ID and optionally Chrom
+# haploblocks_df - data frame with Block_ID and Chrom
 # workers        - integer: number of parallel workers; sets a floor on chunk count (workers * 2)
 # chunk_size     - integer: maximum blocks per chunk; sets a floor on chunk count (ceiling(n_blocks / chunk_size))
 build_gebv_chunk_payloads = function(prep, haploblocks_df, workers, chunk_size){
@@ -535,8 +532,8 @@ build_gebv_chunk_payloads = function(prep, haploblocks_df, workers, chunk_size){
   target_n_chunks = min(length(block_ids), target_n_chunks)
 
   # Group blocks by chromosome so related blocks stay together; fall back to a single group if no Chrom column
-  if("Chromosome" %in% names(haploblocks_df)){
-    block_groups = split(haploblocks_df$Block_ID, haploblocks_df$Chromosome)
+  if("Chrom" %in% names(haploblocks_df)){
+    block_groups = split(haploblocks_df$Block_ID, haploblocks_df$Chrom)
   } else{
     block_groups = list(all = haploblocks_df$Block_ID)
   }

@@ -33,8 +33,16 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
   start  = match.arg(start)
   method = match.arg(method)
 
-  chromosomes = sort(unique(ld$Chrom))
-  ld          = split(ld, ld$Chrom)
+  # Block every chromosome in the map. One with no LD pairs gets a block per marker
+  ld_chromosomes = unique(ld$Chrom)
+  unpaired       = setdiff(unique(stats::na.omit(map[[2]])), ld_chromosomes)
+  if (length(unpaired) > 0) {
+    warning("No LD pairs on chromosome(s) ", paste(sort(unpaired), collapse = ", "),
+            "; each of their markers is put in its own block.", call. = FALSE)
+  }
+
+  chromosomes = sort(unique(c(ld_chromosomes, unpaired)))
+  ld          = lapply(chromosomes, function(chr) ld[as.character(ld$Chrom) == as.character(chr), , drop = FALSE])
 
   if (parallel == TRUE) {
     # The split is by chromosome, so more workers than chromosomes cannot help. The plan in
@@ -49,8 +57,9 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
   hs_with_progress({
     p = progressor(steps = length(chromosomes))
 
-    block_chromosome = function(chromosome) {
-      chr          = unique(chromosome$Chrom)
+    # The chromosome is passed alongside its pairs, since a chromosome with none has no Chrom to
+    # read it from
+    block_chromosome = function(chr, chromosome) {
       signal_chromosome_stage(chr, "blocking")
       chrom_blocks = chromo_blocking(
         chr       = chr,
@@ -73,9 +82,9 @@ perform_ld_blocking = function(ld, map, method = c("flanking", "average"), toler
     # numbers, but loading packages on a worker can, and future warns when it does
     blocks_list = track_chromosome_stages(
       if (parallel == TRUE) {
-        furrr::future_map(ld, block_chromosome, .options = furrr::furrr_options(seed = TRUE))
+        furrr::future_map2(chromosomes, ld, block_chromosome, .options = furrr::furrr_options(seed = TRUE))
       } else {
-        purrr::map(ld, block_chromosome)
+        purrr::map2(chromosomes, ld, block_chromosome)
       },
       chromosomes = chromosomes,
       describe_done = function(chromosome, d) {
@@ -172,10 +181,11 @@ extend_block = function(direction, edge_marker, marker_names, marker_idx,
     if (tol_reset) tolerance_counter = 0
 
     if (length(failed_markers) > 0) {
+      # failed_markers is newest first, so it is reversed going right to keep position order
       if (direction == -1) {
         block = c(candidate_marker, failed_markers, block)
       } else {
-        block = c(block, failed_markers, candidate_marker)
+        block = c(block, rev(failed_markers), candidate_marker)
       }
       failed_markers = c()
     } else {
@@ -228,6 +238,9 @@ make_blocks = function(ld_lookup, ld_adj, marker_names, marker_idx,
   if (start == "LD") {
 
     repeat {
+
+      # No seed pairs left (or none to begin with)
+      if (nrow(ld_adj) == 0) break
 
       max_ld_idx = which.max(ld_adj$LD)
       max_ld     = ld_adj$LD[max_ld_idx]
@@ -356,6 +369,8 @@ chromo_blocking = function(chr, ld, map, method, tolerance, tol_reset,
 
   ld_chrom = ld[ld$Chrom == chr, ]
   ld_adj   = ld_chrom[ld_chrom$Locus2 == ld_chrom$Locus1 + 1, ]
+  # A pair with no LD value cannot seed a block
+  ld_adj   = ld_adj[!is.na(ld_adj$LD), ]
 
   # The marker list comes from the map, which holds every marker, rather than from
   # the LD table, which holds pairs. A marker whose pairs all fall below the r^2

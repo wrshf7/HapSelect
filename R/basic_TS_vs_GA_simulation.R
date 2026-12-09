@@ -16,7 +16,8 @@
 # max_cM_chr: default value of 100 used per chromosome. This argument is only used if genetic_map_position is not supplied.
 # colors: the colors of the GA selected, TS selected, GA/TS selected overlapping parents, and all other individuals
 
-# function to check compatibility
+# Checks geno, marker_effects and map list the same markers, with no missing or duplicated IDs.
+# The order may differ: callers reorder marker_effects to match geno afterwards
 check_geno_marker_compatibility = function(geno, marker_effects, map){
 
   # Extract marker IDs
@@ -267,6 +268,18 @@ generate_selection_pca_plot = function(genotype_matrix_centered,
                                        TS_indices,
                                        colors, alpha){
 
+  # A marker that never varies carries no information, and scale. = TRUE cannot scale it
+  varying = apply(genotype_matrix_centered, 2, function(x) length(unique(x)) > 1)
+  genotype_matrix_centered = genotype_matrix_centered[, varying, drop = FALSE]
+
+  # The plot needs PC1 and PC2, which take at least 3 individuals and 2 varying markers. The
+  # simulation has already run by now, so its results are returned without the PCA rather than
+  # lost to an error
+  if(nrow(genotype_matrix_centered) < 3 || ncol(genotype_matrix_centered) < 2){
+    warning("The PCA plot was skipped: it needs at least 3 individuals and 2 varying markers.", call. = FALSE)
+    return(NULL)
+  }
+
   # PCA
   pca = stats::prcomp(
     genotype_matrix_centered,
@@ -274,11 +287,12 @@ generate_selection_pca_plot = function(genotype_matrix_centered,
     scale. = TRUE
   )
 
-  # Extract first 10 PCs
-  pc_df = as.data.frame(pca$x[, 1:10])
+  # Up to the first 10 PCs, fewer when the population is too small to have 10
+  n_pcs = min(10, ncol(pca$x))
+  pc_df = as.data.frame(pca$x[, seq_len(n_pcs), drop = FALSE])
 
   # Rename columns explicitly
-  colnames(pc_df) = paste0("PC", 1:10)
+  colnames(pc_df) = paste0("PC", seq_len(n_pcs))
 
   # Combine with accession names and grouping
   pca_df = data.frame(
@@ -358,19 +372,21 @@ encode_phased_haplotypes = function(hap1, hap2){
   }
 
   # ---- handle missing phase BEFORE encoding ----
-  # If either hap is NA, randomly assign a valid phased state
-  missing <- is.na(hap1) | is.na(hap2)
+  # Both missing: randomly assign a heterozygote of either phase, as the dosage is assumed known
+  both_missing <- is.na(hap1) & is.na(hap2)
 
-  if(any(missing)){
-    n_missing <- sum(missing)
+  if(any(both_missing)){
+    rand_phase <- sample(c("AT", "TA"), sum(both_missing), replace = TRUE)
 
-    # random 0/1 pairs but enforcing heterozygous dosage = 1
-    # (since missing genotype still assumed known dosage)
-    rand_phase <- sample(c("AT", "TA"), n_missing, replace = TRUE)
-
-    hap1[missing] <- ifelse(rand_phase == "AT", 1, 0)
-    hap2[missing] <- ifelse(rand_phase == "AT", 0, 1)
+    hap1[both_missing] <- ifelse(rand_phase == "AT", 1, 0)
+    hap2[both_missing] <- ifelse(rand_phase == "AT", 0, 1)
   }
+
+  # One missing: keep the known allele, and draw the missing one as either allele
+  hap1_missing <- is.na(hap1)
+  hap2_missing <- is.na(hap2)
+  hap1[hap1_missing] <- sample(c(0, 1), sum(hap1_missing), replace = TRUE)
+  hap2[hap2_missing] <- sample(c(0, 1), sum(hap2_missing), replace = TRUE)
 
   out <- ifelse(
     hap1 == 0 & hap2 == 0, "TT",
@@ -408,6 +424,27 @@ prepare_phased_inputs = function(geno_phased){
   return(phased_matrix)
 }
 
+
+# Individuals x markers matrix of dosages, used to rank individuals by GEBV for truncation
+# selection and as the input to the PCA. Shared by both simulations so the two stay alike.
+# dosage_df  : geno layout - marker, chromosome, position, then one dosage column per individual
+# mean_adjust: TRUE centres each marker on its mean, so a missing dosage becomes 0 (the mean).
+#              FALSE keeps the dosages as they are and fills a missing one with its marker's mean.
+gebv_genotype_matrix = function(dosage_df, mean_adjust){
+  genotypes = t(as.matrix(dosage_df[, 4:ncol(dosage_df), drop = FALSE]))
+  colnames(genotypes) = dosage_df[[1]]
+  marker_means = colMeans(genotypes, na.rm = TRUE)
+
+  if(mean_adjust){
+    genotypes = sweep(genotypes, 2, marker_means, "-")
+    genotypes[is.na(genotypes)] = 0
+  } else {
+    missing = which(is.na(genotypes), arr.ind = TRUE)
+    genotypes[missing] = marker_means[missing[, 2]]
+  }
+
+  genotypes
+}
 
 prepare_dosage_inputs = function(geno){
 
@@ -510,22 +547,10 @@ localGEBV_vs_TS_simulation = function(
     num_TS_parents <- num_GA_parents
   }
 
-  snp_names <- geno[,1]
-
   genotype_matrix <- prepare_dosage_inputs(geno)
 
-  if(mean_adjust){
-    genotype_matrix_centered <- center_genotypes(geno)
-    genotype_matrix_centered <- t(genotype_matrix_centered[,4:ncol(genotype_matrix_centered)])
-    genotype_matrix_centered[is.na(genotype_matrix_centered)] = 0
-  } else {
-    genotype_matrix_centered <- t(genotype_matrix[,4:ncol(genotype_matrix)])
-    marker_means                          = colMeans(genotype_matrix_centered, na.rm = TRUE)
-    col_indices                           = which(is.na(genotype_matrix_centered), arr.ind = TRUE)
-    genotype_matrix_centered[col_indices] = marker_means[genotype_matrix_centered[, 2]]
-  }
-
-  colnames(genotype_matrix_centered) <- snp_names
+  # Read from geno rather than genotype_matrix, which already has its gaps filled as heterozygotes
+  genotype_matrix_centered <- gebv_genotype_matrix(geno, mean_adjust)
 
   marker_effects <- marker_effects[match(colnames(genotype_matrix_centered), marker_effects$SNP), ]
 
@@ -534,17 +559,17 @@ localGEBV_vs_TS_simulation = function(
 
   #sort based on selecting for min or max
   if(maximize){
-    GEBV <- GEBV[order(GEBV[,1], decreasing=TRUE), ]
+    GEBV <- GEBV[order(GEBV[,1], decreasing=TRUE), , drop = FALSE]
   } else{
-    GEBV <- GEBV[order(GEBV[,1], decreasing=FALSE), ]
+    GEBV <- GEBV[order(GEBV[,1], decreasing=FALSE), , drop = FALSE]
   }
 
   TS_indices <- GEBV[1:num_TS_parents,2]
 
   genotype_matrix[is.na(genotype_matrix)] <- 1
 
-  GA_geno <- genotype_matrix[GA_parents_indices, ]
-  TS_geno <- genotype_matrix[TS_indices, ]
+  GA_geno <- genotype_matrix[GA_parents_indices, , drop = FALSE]
+  TS_geno <- genotype_matrix[TS_indices, , drop = FALSE]
   GA_geno <- data.frame(ID = rownames(GA_geno), GA_geno)
   TS_geno <- data.frame(ID = rownames(TS_geno), TS_geno)
 
@@ -637,7 +662,11 @@ Haplotype_vs_TS_simulation = function(
 ){
   report_step("haplotype_simulation")
 
+  # Same markers in geno_phased, marker_effects and map, each listed once
   check_geno_marker_compatibility(geno_phased, marker_effects, map)
+
+  # Reorder marker_effects to match geno_phased's marker order
+  marker_effects <- marker_effects[match(as.character(geno_phased[[1]]), as.character(marker_effects$SNP)), , drop = FALSE]
 
   #check the number of crosses per generation
   if(length(num_cross_per_gen) >1  || anyNA(as.numeric(num_cross_per_gen))) stop("The num_cross_per_gen value must either be NULL or a single numeric and cannot be NA!")
@@ -692,25 +721,16 @@ Haplotype_vs_TS_simulation = function(
 
   dosage_matrix = cbind(geno_phased[,1:3], dosage_matrix)
 
-  if(mean_adjust){
-    genotype_matrix_centered <- center_genotypes(dosage_matrix)
-    genotype_matrix_centered <- t(genotype_matrix_centered[,4:ncol(genotype_matrix_centered)])
-    genotype_matrix_centered[is.na(genotype_matrix_centered)] = 0
-  } else {
-    genotype_matrix_centered <- t(genotype_matrix[,4:ncol(dosage_matrix)])
-    marker_means                          = colMeans(genotype_matrix_centered, na.rm = TRUE)
-    col_indices                           = which(is.na(genotype_matrix_centered), arr.ind = TRUE)
-    genotype_matrix_centered[col_indices] = marker_means[genotype_matrix_centered[, 2]]
-  }
+  genotype_matrix_centered <- gebv_genotype_matrix(dosage_matrix, mean_adjust)
 
   GEBV <- genotype_matrix_centered %*% marker_effects[,2]
   GEBV <- cbind(GEBV, 1:nrow(GEBV))
 
   #sort based on selecting for min or max
   if(maximize){
-    GEBV <- GEBV[order(GEBV[,1], decreasing=TRUE), ]
+    GEBV <- GEBV[order(GEBV[,1], decreasing=TRUE), , drop = FALSE]
   } else{
-    GEBV <- GEBV[order(GEBV[,1], decreasing=FALSE), ]
+    GEBV <- GEBV[order(GEBV[,1], decreasing=FALSE), , drop = FALSE]
   }
 
   TS_parent_names <- rownames(GEBV)[1:num_TS_parents]
@@ -756,8 +776,8 @@ Haplotype_vs_TS_simulation = function(
     num_gen,
     num_sim_reps,
     num_cross_per_gen,
-    ncol(GA_geno),
-    ncol(TS_geno),
+    num_GA_parents,
+    num_TS_parents,
     maximize = maximize
   )
 
@@ -768,18 +788,6 @@ Haplotype_vs_TS_simulation = function(
   sim_plot <- generate_sim_traject_plot(summary_df, colors[1:2])
 
   if(PCA){
-
-    if(mean_adjust){
-      genotype_matrix_centered <- center_genotypes(dosage_matrix)
-      genotype_matrix_centered <- t(genotype_matrix_centered[,4:ncol(genotype_matrix_centered)])
-      genotype_matrix_centered[is.na(genotype_matrix_centered)] = 0
-    } else {
-      genotype_matrix_centered <- t(genotype_matrix[,4:ncol(dosage_matrix)])
-      marker_means                          = colMeans(genotype_matrix_centered, na.rm = TRUE)
-      col_indices                           = which(is.na(genotype_matrix_centered), arr.ind = TRUE)
-      genotype_matrix_centered[col_indices] = marker_means[genotype_matrix_centered[, 2]]
-    }
-
     PCA_list <- generate_selection_pca_plot(
       genotype_matrix_centered,
       match(GA_parent_names, rownames(genotype_matrix_centered)),

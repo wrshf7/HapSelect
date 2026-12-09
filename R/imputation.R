@@ -2,7 +2,6 @@
 ###### Beagle-Based Imputation #########
 ########################################
 
-# nocov start
 
 ##### Impute (and phase) an existing VCF with Beagle #####
 # Beagle always phases, and phasing fills in missing genotypes as it goes, so a single run both
@@ -160,7 +159,6 @@ beagle_phase_geno = function(geno, ref = NULL, map = NULL, extra_args = characte
 
   run_beagle_on_geno(geno, read_vcf_phased, ref = ref, map = map, extra_args = extra_args)
 }
-# nocov end
 
 
 ##### Follow Beagle's progress from its output #####

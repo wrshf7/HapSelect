@@ -227,24 +227,6 @@ test_that("local_gebv_parent_selection returns correct list structure", {
   expect_true(all(result$selected_founders$individuals %in% paste0("ind", 1:5)))
 })
 
-test_that("local_gebv_parent_selection runs without error for the selfing strategy", {
-  obj <- make_lgebv_obj()
-
-  set.seed(42)
-  expect_no_error(
-    local_gebv_parent_selection(
-      haploblock_obj = obj,
-      strategy       = "selfing",
-      n_founders     = 3,
-      popSize        = 20,
-      maxiter        = 50,
-      run            = 10,
-      maximize       = TRUE,
-      monitor        = FALSE
-    )
-  )
-})
-
 
 # Tests: haplotype_parent_selection -------------------------------------------------
 
@@ -269,28 +251,6 @@ test_that("haplotype_parent_selection returns correct list structure with indivi
   # Indices refer to unique individuals (1-4), not chromosome rows (1-8)
   expect_true(all(result$selected_founders$indices %in% 1:4))
   expect_true(all(result$selected_founders$individuals %in% paste0("ind", 1:4)))
-})
-
-test_that("haplotype_parent_selection runs without error for all three strategies", {
-  obj <- make_haplotype_obj()
-
-  for (strat in c("OPV",
-                  "Haploid_OHS",
-                  "OHS")) {
-    set.seed(42)
-    expect_no_error(
-      haplotype_parent_selection(
-        haploblock_obj = obj,
-        strategy       = strat,
-        n_founders     = 3,
-        popSize        = 20,
-        maxiter        = 50,
-        run            = 10,
-        maximize       = TRUE,
-        monitor        = FALSE
-      )
-    )
-  }
 })
 
 

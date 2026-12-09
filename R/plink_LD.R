@@ -2,7 +2,6 @@
 ### PLINK Installation Verification ###
 #######################################
 
-# nocov start
 
 ##### Name of the PLINK executable on this platform #####
 plink_exe_name = function() {
@@ -109,6 +108,12 @@ describe_plink_rejection = function(path, identified) {
 # consequence: completes the error message, describing what will not happen as a result.
 verify_plink_path = function(path, consequence) {
   # Check the path is a single non-empty string
+  # NA, of any type, gets its own message: nzchar(NA) is TRUE, so the check below would let a
+  # character NA through to be reported as a file named NA that could not be found
+  if (length(path) == 1 && is.na(path)) {
+    stop("The PLINK path is NA. Give the path to the PLINK executable, or the directory holding it.\n", consequence)
+  }
+
   if (!is.character(path) || length(path) != 1 || !nzchar(path)) {
     stop("The PLINK path must be a single non-empty character string.\n", consequence)
   }
@@ -217,7 +222,6 @@ find_plink = function() {
     "existing installation with set_plink_path(\"/path/to/", plink_exe_name(), "\")."
   )
 }
-# nocov end
 
 #######################################
 ######## PLINK-Based Functions ########
@@ -232,12 +236,10 @@ plink_thread_args = function(args) {
 }
 
 ##### Run PLINK with platform-aware executable resolution #####
-# nocov start
 # on_line: optional function called with each piece of PLINK's output as it arrives
 call_plink = function(args, on_line = NULL) {
   run_tool_command(find_plink(), plink_thread_args(args), on_line = on_line)
 }
-# nocov end
 
 ##### Read a PLINK .bim file and assign per-chromosome locus indices #####
 read_plink_bim = function(path){
@@ -357,7 +359,6 @@ format_plink_ld = function(ld_path, bim){
 }
 
 ##### Runs a plink command given a set of arguments #####
-# nocov start
 # on_line is passed through to call_plink(), to follow PLINK's progress as it runs
 run_plink_command = function(args, on_line = NULL){
   # Run the plink command
@@ -374,7 +375,6 @@ run_plink_command = function(args, on_line = NULL){
 
   invisible(result$output)
 }
-# nocov end
 
 ##### Progress through the stages of a PLINK run, on one bar #####
 # Each stage, such as writing the input or running --r2, gets an equal share of the bar

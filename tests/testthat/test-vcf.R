@@ -719,3 +719,30 @@ test_that("chunked reading still finds a header or a second header past the firs
   writeLines(c(lines, lines[2]), two_headers)
   expect_error(read_vcf_geno(two_headers), "exactly one #CHROM header")
 })
+
+
+# Edge cases --------------------------------------------------------------------------------
+
+test_that("a VCF with samples but no records reads as no markers", {
+  path <- withr::local_tempfile(fileext = ".vcf")
+  writeLines(c("##fileformat=VCFv4.2", "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tInd1\tInd2"), path)
+
+  geno <- read_vcf_geno(path)
+
+  expect_equal(nrow(geno), 0)
+  expect_named(geno, c("SNP", "Chromosome", "Position", "Ind1", "Ind2"))
+})
+
+test_that("unnamed sample columns are written as S1, S2 and so on", {
+  geno <- data.frame(SNP = "snp1", Chromosome = 1, Position = 100, a = 0, b = 2)
+  names(geno)[4:5] <- ""
+  path <- withr::local_tempfile(fileext = ".vcf")
+
+  write_vcf_geno(geno, path)
+
+  expect_named(read_vcf_geno(path)[, 4:5], c("S1", "S2"))
+})
+
+test_that("reading positions from a VCF that does not exist names the file", {
+  expect_error(read_vcf_positions(file.path(tempdir(), "missing.vcf")), "VCF file not found: .*missing.vcf")
+})
