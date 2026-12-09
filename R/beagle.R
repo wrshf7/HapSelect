@@ -2,7 +2,6 @@
 ### Beagle Installation Verification ###
 ########################################
 
-# nocov start
 
 ##### Name of the java executable on this platform #####
 java_exe_name = function() {
@@ -134,6 +133,12 @@ describe_beagle_rejection = function(path, identified) {
 # path: the Beagle .jar, or the directory containing it.
 # consequence: completes the error message, describing what will not happen as a result.
 verify_beagle_path = function(path, consequence) {
+  # NA, of any type, gets its own message: nzchar(NA) is TRUE, so the check below would let a
+  # character NA through to be reported as a file named NA that could not be found
+  if (length(path) == 1 && is.na(path)) {
+    stop("The Beagle path is NA. Give the path to the Beagle .jar, or the directory holding it.\n", consequence)
+  }
+
   if (!is.character(path) || length(path) != 1 || !nzchar(path)) {
     stop("The Beagle path must be a single non-empty character string.\n", consequence)
   }
@@ -274,4 +279,3 @@ run_beagle_command = function(args, on_line = NULL){
 
   invisible(result$output)
 }
-# nocov end
