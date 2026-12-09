@@ -266,3 +266,121 @@ test_that("a failed Beagle run stops with Beagle's output and a failed step", {
   expect_equal(events[[length(events)]]$step, "beagle_phase")
   expect_equal(events[[length(events)]]$status, "failed")
 })
+
+
+# beagle_impute: arguments ---------------------------------------------------------
+#
+# Beagle itself is replaced, so these pin down what beagle_impute() asks it to do.
+
+# Run beagle_impute() with Beagle replaced, returning the arguments it was given and the
+# path beagle_impute() returned
+capture_beagle_args <- function(...) {
+  seen <- NULL
+  local_mocked_bindings(
+    run_beagle_command = function(args, on_line = NULL) {
+      seen <<- args
+      invisible(character())
+    },
+    .env = parent.frame()
+  )
+  out <- beagle_impute(...)
+  list(args = seen, out = out)
+}
+
+local_beagle_vcf <- function(env = parent.frame()) {
+  dir <- withr::local_tempdir(.local_envir = env)
+  geno <- data.frame(SNP = c("s1", "s2"), Chromosome = 1, Position = c(100, 200),
+                     ind1 = c(0, 1), ind2 = c(2, NA))
+  path <- file.path(dir, "in.vcf")
+  write_vcf_geno(geno, path)
+  list(dir = dir, vcf = path)
+}
+
+test_that("beagle_impute passes the input and output, then any extra arguments", {
+  f <- local_beagle_vcf()
+  out_prefix <- file.path(f$dir, "out")
+
+  run <- capture_beagle_args(f$vcf, out_prefix, extra_args = c("ne=100", "window=40"))
+
+  expect_equal(run$args, c(paste0("gt=", f$vcf), paste0("out=", out_prefix), "ne=100", "window=40"))
+  expect_equal(run$out, paste0(out_prefix, ".vcf.gz"))
+})
+
+test_that("beagle_impute passes a reference panel and genetic map when given", {
+  f <- local_beagle_vcf()
+  ref <- file.path(f$dir, "ref.vcf")
+  map <- file.path(f$dir, "genetic.map")
+  file.create(ref, map)
+
+  run <- capture_beagle_args(f$vcf, file.path(f$dir, "out"), ref = ref, map = map)
+
+  expect_equal(run$args[3:4], c(paste0("ref=", ref), paste0("map=", map)))
+})
+
+test_that("beagle_impute stops before running Beagle on a missing panel or map", {
+  f <- local_beagle_vcf()
+  local_mocked_bindings(run_beagle_command = function(...) stop("Beagle should not have run"))
+
+  expect_error(beagle_impute(f$vcf, tempfile(), ref = file.path(f$dir, "nope.vcf")),
+               "Beagle reference panel not found")
+  expect_error(beagle_impute(f$vcf, tempfile(), map = file.path(f$dir, "nope.map")),
+               "Beagle genetic map not found")
+})
+
+
+# beagle_impute and beagle_impute_geno: real runs ------------------------------------
+
+test_that("beagle_impute imputes a VCF, measuring progress against the markers it holds", {
+  skip_if_no_beagle()
+  geno <- beagle_run_fixture()
+  dir <- withr::local_tempdir()
+  vcf <- file.path(dir, "in.vcf")
+  write_vcf_geno(geno, vcf)
+
+  local_quiet_progress()
+  out <- beagle_impute(vcf, file.path(dir, "imputed"))
+
+  expect_equal(out, file.path(dir, "imputed.vcf.gz"))
+  expect_true(file.exists(out))
+  imputed <- read_vcf_geno(out)
+  expect_equal(imputed[[1]], geno[[1]])
+  expect_false(anyNA(imputed[, -(1:3)]))
+})
+
+test_that("beagle_impute_geno fills every missing call and keeps every observed one", {
+  skip_if_no_beagle()
+  geno <- beagle_run_fixture()
+  local_quiet_progress()
+
+  imputed <- beagle_impute_geno(geno)
+
+  expect_equal(dim(imputed), dim(geno))
+  expect_equal(names(imputed), names(geno))
+  expect_equal(imputed[[1]], geno[[1]])
+  expect_equal(as.numeric(imputed[[3]]), as.numeric(geno[[3]]))
+
+  before <- as.matrix(geno[, -(1:3)])
+  after <- as.matrix(imputed[, -(1:3)])
+  expect_false(anyNA(after))
+  expect_true(all(after %in% c(0, 1, 2)))
+  # Beagle fills in missing genotypes; it does not change the ones that were called
+  expect_equal(after[!is.na(before)], before[!is.na(before)])
+})
+
+test_that("beagle_phase_geno returns two haplotypes per individual that sum to its dosage", {
+  skip_if_no_beagle()
+  geno <- beagle_run_fixture()
+  local_quiet_progress()
+
+  phased <- beagle_phase_geno(geno)
+  individuals <- names(geno)[-(1:3)]
+
+  expect_equal(names(phased), c(names(geno)[1:3], paste0(rep(individuals, each = 2), c("_1", "_2"))))
+  hap1 <- as.matrix(phased[, paste0(individuals, "_1")])
+  hap2 <- as.matrix(phased[, paste0(individuals, "_2")])
+  expect_true(all(c(hap1, hap2) %in% c(0, 1)))
+
+  before <- as.matrix(geno[, individuals])
+  dosage <- hap1 + hap2
+  expect_equal(as.vector(dosage[!is.na(before)]), as.vector(before[!is.na(before)]))
+})

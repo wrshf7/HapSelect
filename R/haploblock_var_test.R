@@ -2,9 +2,17 @@
 ###### Haploblock GWAS Test ######
 ##################################
 
-#need to add checks for the geno object
+# Unexported and excluded from coverage while it awaits clean-up: it needs checks on geno, a
+# reference to its method in its documentation, and fuller tests before it is exported again.
+#
+# The statistic follows equation 5 of the HapSelect paper (Shaffer et al., bioRxiv 2026,
+# doi:10.64898/2026.07.08.737160): df_j * var_block_j / var_null, tested against a chi-squared
+# distribution with 1 degree of freedom. df_j is deliberately part of the statistic rather than
+# the degrees of freedom.
 
-#head function to export
+# nocov start
+
+# Entry point, internal until the clean-up above is done
 haploblock_var_test = function(haploblock_obj, geno, gen_var, threshold = 0.9){
   report_step("block_var_test")
 
@@ -70,3 +78,4 @@ haploblock_var_test = function(haploblock_obj, geno, gen_var, threshold = 0.9){
 
   return(haploblock_obj)
 }
+# nocov end

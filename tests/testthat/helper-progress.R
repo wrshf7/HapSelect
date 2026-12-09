@@ -52,3 +52,10 @@ count_ticks <- function(body) {
   })
   n
 }
+
+# Silence progress for the rest of the calling test, then put back the handlers it replaced.
+# progressr::handlers("void") on its own leaks into every test that runs after it.
+local_quiet_progress <- function(env = parent.frame()) {
+  old <- progressr::handlers("void")
+  withr::defer(progressr::handlers(old), envir = env)
+}

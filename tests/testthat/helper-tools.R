@@ -19,3 +19,39 @@ skip_if_no_tool <- function(name, finder) {
 skip_if_no_plink <- function() skip_if_no_tool("PLINK", HapSelect:::find_plink)
 
 skip_if_no_beagle <- function() skip_if_no_tool("Beagle", HapSelect:::find_beagle)
+
+
+# Fake executables ---------------------------------------------------------------
+#
+# Finding PLINK and Beagle means running whatever executable is found and reading what it
+# prints. A shell script standing in for the tool lets those tests control what it prints,
+# without the real tool. Shell scripts do not run on Windows, so tests using these skip there.
+
+# Write an executable script to dir/name that prints lines, then exits with status
+fake_executable <- function(dir, name, lines = character(), status = 0L) {
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  path <- file.path(dir, name)
+  body <- if (length(lines)) sprintf("printf '%%s\\n' %s", paste(shQuote(lines), collapse = " ")) else ":"
+  writeLines(c("#!/bin/sh", body, sprintf("exit %d", status)), path)
+  Sys.chmod(path, "755")
+  normalizePath(path)
+}
+
+# A java stand-in that prints the contents of the jar it is asked to run, so a "jar" is a text
+# file holding the banner it should print. cat is called by its full path because the tests
+# that use this narrow the PATH down to their own fakes.
+fake_java <- function(dir) {
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  path <- file.path(dir, "java")
+  writeLines(c("#!/bin/sh", "# java -jar <jar> ...", "exec /bin/cat \"$2\""), path)
+  Sys.chmod(path, "755")
+  normalizePath(path)
+}
+
+# Write a fake Beagle jar to dir/name, which fake_java() prints as its banner
+fake_jar <- function(dir, name, lines) {
+  dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  path <- file.path(dir, name)
+  writeLines(lines, path)
+  normalizePath(path)
+}

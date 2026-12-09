@@ -18,7 +18,6 @@
 # Returns a list of:
 #   status - the exit status
 #   output - every line of output, in order, as a terminal would have shown it
-# nocov start
 run_tool_command = function(command, args, on_line = NULL) {
   proc = processx::process$new(command, args, stdout = "|", stderr = "2>&1")
   # An interrupt or error in on_line would otherwise leave the tool running on its own
@@ -48,7 +47,6 @@ run_tool_command = function(command, args, on_line = NULL) {
   proc$wait()
   list(status = proc$get_exit_status(), output = output)
 }
-# nocov end
 
 ##### Split text into the pieces that have finished arriving #####
 # text  : everything read and not yet handed on
