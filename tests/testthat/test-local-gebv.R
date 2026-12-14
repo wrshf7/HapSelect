@@ -61,6 +61,7 @@ make_gebv_haploblocks <- function() {
 test_that("local GEBV computation returns a named list with correct structure", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -69,6 +70,7 @@ test_that("local GEBV computation returns a named list with correct structure", 
   )
 
   expect_type(result, "list")
+  expect_s3_class(result, "local_gebv_effects")
   expect_named(result, c("Haploblocks", "Haplotype_ID_Matrix", "Haplotype_Effect_Matrix", "Haplotypes"))
 
   # Haploblocks data frame
@@ -101,6 +103,7 @@ test_that("local GEBV computation returns a named list with correct structure", 
 test_that("local GEBV computation computes correct haplotype effects with center = TRUE", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -127,6 +130,7 @@ test_that("local GEBV computation computes correct haplotype effects with center
 test_that("local GEBV computation computes correct block variance", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -148,6 +152,7 @@ test_that("set_missing_NA = TRUE produces NA effect for any individual with a mi
   geno$ind1[geno$marker == "m2"] <- NA_integer_
 
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = geno,
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -181,6 +186,7 @@ make_gebv_pecov <- function() {
 test_that("local GEBV computation adds PEV and p-value columns when marker_pecov is supplied", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -204,6 +210,7 @@ test_that("local GEBV computation adds PEV and p-value columns when marker_pecov
 test_that("local GEBV computation computes correct PEV values with diagonal marker_pecov", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -240,6 +247,7 @@ test_that("local GEBV computation computes correct PEV values with diagonal mark
 test_that("local GEBV computation p-values satisfy 2*(1 - pnorm(|effect/sqrt(PEV)|))", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -258,6 +266,7 @@ test_that("local GEBV computation p-values satisfy 2*(1 - pnorm(|effect/sqrt(PEV
 test_that("local GEBV computation does not add PEV columns when marker_pecov is absent", {
   progressr::handlers("void")
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -276,6 +285,7 @@ test_that("set_missing_NA = FALSE imputes missing genotypes rather than returnin
   geno$ind1[geno$marker == "m2"] <- NA_integer_
 
   result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = geno,
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -300,6 +310,7 @@ test_that("parallel local GEBV matches serial results", {
   on.exit(options(old_options), add = TRUE)
 
   serial_result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -310,6 +321,7 @@ test_that("parallel local GEBV matches serial results", {
   )
 
   parallel_result <- .compute_local_block_effects(
+    type           = "local_gebv",
     geno           = make_gebv_geno(),
     marker_effects = make_gebv_marker_effects(),
     haploblocks_df = make_gebv_haploblocks(),
@@ -329,7 +341,7 @@ test_that("parallel local GEBV matches serial results", {
 
 # Tests: wrapper equivalence --------------------------------------------------
 
-test_that("compute_local_GEBV and compute_haplotype_effects produce identical output", {
+test_that("compute_local_GEBV and compute_haplotype_effects produce identical parts", {
   progressr::handlers("void")
   args <- list(
     geno           = make_gebv_geno(),
@@ -343,5 +355,77 @@ test_that("compute_local_GEBV and compute_haplotype_effects produce identical ou
   result_gebv  <- do.call(compute_local_GEBV,       args)
   result_haplo <- do.call(compute_haplotype_effects, args)
 
-  expect_equal(result_gebv, result_haplo)
+  # Same calculation, so the same parts; only the class says which kind of result each is
+  expect_equal(unclass(result_gebv), unclass(result_haplo))
+})
+
+
+# Tests: result class -----------------------------------------------------------
+
+test_that("compute_local_GEBV returns a local_gebv_effects object", {
+  progressr::handlers("void")
+  result <- compute_local_GEBV(
+    geno           = make_gebv_geno(),
+    marker_effects = make_gebv_marker_effects(),
+    haploblocks_df = make_gebv_haploblocks()
+  )
+
+  expect_identical(class(result), c("local_gebv_effects", "haploblock_effects", "list"))
+  expect_no_error(check_haploblock_effects(result, type = "local_gebv"))
+})
+
+test_that("compute_haplotype_effects returns a haplotype_effects object", {
+  progressr::handlers("void")
+  result <- compute_haplotype_effects(
+    geno           = make_gebv_geno(),
+    marker_effects = make_gebv_marker_effects(),
+    haploblocks_df = make_gebv_haploblocks()
+  )
+
+  expect_identical(class(result), c("haplotype_effects", "haploblock_effects", "list"))
+  expect_no_error(check_haploblock_effects(result, type = "haplotype"))
+})
+
+test_that("the computation engine rejects a missing or unknown type before computing", {
+  progressr::handlers("void")
+  args <- list(
+    geno           = make_gebv_geno(),
+    marker_effects = make_gebv_marker_effects(),
+    haploblocks_df = make_gebv_haploblocks()
+  )
+
+  expect_error(do.call(.compute_local_block_effects, args), "'type' must be one of")
+  expect_error(do.call(.compute_local_block_effects, c(args, type = "dosage")), "'type' must be one of")
+})
+
+test_that("the class survives block selection", {
+  progressr::handlers("void")
+  result <- compute_local_GEBV(
+    geno           = make_gebv_geno(),
+    marker_effects = make_gebv_marker_effects(),
+    haploblocks_df = make_gebv_haploblocks()
+  )
+
+  selected <- select_top_blocks(result, n = 1)
+
+  expect_identical(class(selected), class(result))
+  expect_no_error(check_haploblock_effects(
+    selected, type = "local_gebv",
+    needs = c("Haploblocks_GA", "Haplotype_Effect_Matrix_GA")
+  ))
+})
+
+test_that("the class survives the block variance test", {
+  progressr::handlers("void")
+  geno <- make_gebv_geno()
+  result <- compute_local_GEBV(
+    geno           = geno,
+    marker_effects = make_gebv_marker_effects(),
+    haploblocks_df = make_gebv_haploblocks()
+  )
+
+  tested <- haploblock_var_test(result, geno, gen_var = 1)
+
+  expect_identical(class(tested), class(result))
+  expect_true("P_Value" %in% names(tested$Haploblocks))
 })

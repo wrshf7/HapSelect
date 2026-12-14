@@ -64,22 +64,22 @@ make_haplotype_fitness_matrix <- function() {
 }
 
 # Minimal haploblock_obj for local_gebv_parent_selection integration tests.
-# 5 individuals, 3 blocks.
+# 5 individuals, 3 blocks. The GA reads Haplotype_Effect_Matrix_GA, which is m as given.
 make_lgebv_obj <- function() {
   set.seed(1)
   m <- matrix(rnorm(5 * 3), nrow = 5, ncol = 3,
               dimnames = list(paste0("ind", 1:5), paste0("B", 1:3)))
-  list(Haplotype_Effect_Matrix_GA = as.data.frame(m))
+  make_test_haploblock_effects(t(m), type = "local_gebv", ga = TRUE)
 }
 
 # Minimal haploblock_obj for haplotype_parent_selection integration tests.
-# 4 individuals x 2 chromosomes each, 3 blocks.
+# 4 individuals x 2 chromosomes each, 3 blocks. The GA reads Haplotype_Effect_Matrix_GA, which is m as given.
 make_haplotype_obj <- function() {
   set.seed(1)
   rnames <- paste0(rep(paste0("ind", 1:4), each = 2), "_", rep(1:2, 4))
   m <- matrix(rnorm(8 * 3), nrow = 8, ncol = 3,
               dimnames = list(rnames, paste0("B", 1:3)))
-  list(Haplotype_Effect_Matrix_GA = as.data.frame(m))
+  make_test_haploblock_effects(t(m), type = "haplotype", ga = TRUE)
 }
 
 

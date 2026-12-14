@@ -2,11 +2,13 @@
 ###### Haploblock GWAS Test ######
 ##################################
 
-#need to add checks for the geno object
+# TODO: check geno layout, and handle missing genotypes and monomorphic markers (both crash eigen())
 
 #head function to export
 haploblock_var_test = function(haploblock_obj, geno, gen_var, threshold = 0.9){
   report_step("block_var_test")
+
+  check_haploblock_effects(haploblock_obj)
 
   if (
     missing(gen_var) ||
@@ -31,6 +33,22 @@ haploblock_var_test = function(haploblock_obj, geno, gen_var, threshold = 0.9){
 
   null_block_var = gen_var / nrow(haploblock_obj$Haploblocks)
 
+  # Each block's markers, read from the Block column by name so column order does not matter
+  block_markers = setNames(
+    strsplit(haploblock_obj$Haploblocks$Block, ";"),
+    haploblock_obj$Haploblocks$Block_ID
+  )
+
+  # A block marker missing from geno would otherwise be dropped silently, and a block with none
+  # of its markers found would be scored as a single marker
+  missing_markers = setdiff(unlist(block_markers), geno[, 1])
+  if(length(missing_markers) > 0){
+    stop("Some haploblock markers are missing from 'geno': ",
+         paste(utils::head(missing_markers, 5), collapse = ", "),
+         if(length(missing_markers) > 5) ", ...",
+         call. = FALSE)
+  }
+
   hs_with_progress({
     p = progressr::progressor(steps = nrow(haploblock_obj$Haploblocks))
 
@@ -41,7 +59,7 @@ haploblock_var_test = function(haploblock_obj, geno, gen_var, threshold = 0.9){
     eff_markers = purrr::map_vec(haploblocks, function(haploblock){
 
       #extract markers
-      markers = unlist(strsplit(haploblock_obj$Haploblocks[haploblock_obj$Haploblocks$Block_ID == haploblock, 1], ";"))
+      markers = block_markers[[haploblock]]
 
       block_geno = t(geno[geno[,1] %in% markers,4:ncol(geno)])
 
