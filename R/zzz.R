@@ -31,10 +31,13 @@
     version
   )
  
-  version_line <- sprintf(
-    "                     %s     ",
-    cli::format_inline("HapSelect {.dim v{version}}")
-  )
+  # Pad a line so it centres on column 32, the axis of the helix and the art's bounding box.
+  # Even widths can't centre exactly, so they sit half a column right, matching the art's slant
+  centre_line <- function(text) {
+    paste0(strrep(" ", 31 - (cli::ansi_nchar(text) - 1) %/% 2), text)
+  }
+
+  version_line <- centre_line(cli::format_inline("HapSelect {.dim v{version}}"))
 
   banner <- c(
     "",
@@ -56,7 +59,7 @@
     "                   /_/",
     "",
     version_line,
-    "           Will Shaffer, Zane Carter & Victor Papin"
+    centre_line("Will Shaffer & Zane Carter")
   )
 
   # cli prints straight away, and not as a startup message, so its lines are captured as text

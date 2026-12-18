@@ -81,6 +81,14 @@ For details on contributing to this package, see [the development guide](DEVELOP
 
 ## Authors
 
-Will Shaffer, Zane Carter, Victor Papin
+> **Will Shaffer** \
+> *Scientific & Project Lead* \
+> *Senior Developer* \
+> w.shaffer@uq.edu.au \
+> The University of Queensland
 
-The University of Queensland
+
+> **Zane Carter** \
+> *Lead Developer & Maintainer* \
+> z.carter@uq.edu.au \
+> The University of Queensland
