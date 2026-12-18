@@ -83,6 +83,7 @@ For details on contributing to this package, see [the development guide](DEVELOP
 
 > **Will Shaffer** \
 > *Scientific & Project Lead* \
+> *Senior Developer* \
 > w.shaffer@uq.edu.au \
 > The University of Queensland
 
